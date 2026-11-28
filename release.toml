@@ -3,7 +3,7 @@
 #
 # CARGO_TARGET_DIR is not set here (no host paths in a public repo): export it to a scratch directory
 # outside the checkout before running the release.
-helpers = "0.3.2"
+helpers = "0.4.2"
 project = "bragi"
 require_message = true
 tag_message = "{tag}: {title}"
