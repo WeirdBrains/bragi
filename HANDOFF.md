@@ -2,6 +2,23 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-28 08:45 EST: cert-only is the default for Ymir server links (merged `feat/cert-only-default`)
+
+m3talsmith approved this on 11-24: linking a Ymir server is cert-only by default, with an explicit full-identity opt-out. The branch (started 11-24 as WIP `0a5768f`) is finished and has `origin/main` merged in (a merge commit, no rebase; one conflict in `crates/bragi-tui/src/cli.rs`, where the new `wake` command and the `--full-identity` link arguments both landed).
+
+**What:**
+- [bragi-core](crates/bragi-core/src/core.rs): `is_server_link(code)`; `pair_accept_confirm` links a Ymir server's code (`weirdnet-ymir://link/…`) cert-only as an inference node, in every front end (desktop, mobile bridge, MCP, serve). `pair_accept_confirm_full` is the opt-out; `pair_accept_confirm_server(role)` picks `model`; `pairing_is_server()` tells a shell which one it is about to do.
+- [bragi-tui](crates/bragi-tui/src/cli.rs): `link CODE` follows the default; `--server model|inference` picks the role; `--full-identity` sends the seed (conflicts with `--server`, needs a code). A failed cert-only link says a Ymir older than 0.8.0 can't take one. Parser tests cover the new flags and conflicts.
+- [scripts/ymir-link-e2e.sh](scripts/ymir-link-e2e.sh) and its example: the default run is now cert-only (node2 `pool link --cert-only`, no `seed`, a `credential.json`); `BRAGI_E2E_FULL_IDENTITY=1` runs the opt-out (node2 holds the seed). `BRAGI_E2E_CERT_ONLY` is gone.
+- Docs: README, the site's [Getting started](https://bragi.weirdbrains.com/docs/started/) page (the default and the opt-out), CHANGELOG (Changed).
+- `scripts/weirdnet_release.py` vendored at weirdnet-project-helpers 0.4.2 (`helpers = "0.4.2"`). Its `validate` now refuses the universal macOS build: that comes out with the macOS Apple Silicon change on the next branch.
+
+**Checks** (box, `CARGO_TARGET_DIR` outside the checkout): `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test -q --locked --workspace` (all suites green, the core suite 220 passed, 4 ignored), `flutter analyze` (no issues) and `flutter test --dart-define=BRAGI_DEMO=true` against the bridge built from the branch (all passed). The real e2e against Ymir main's (af893ee) `ymird`/`ymirctl`: **passed both ways**, cert-only (default) and `BRAGI_E2E_FULL_IDENTITY=1`.
+
+**Not done:** the desktop (GPUI) and Flutter link dialogs don't say "cert-only" for a server code or offer the opt-out (they get the cert-only default from core; the opt-out is terminal-only). Ymir's DESIGN B-section note is updated on a Ymir branch.
+
+**Next:** macOS Apple Silicon only, then the pin bumps (agent 0.5.11, backends 0.4.10/0.4.11, model 0.5.5, openai 0.2.5), then a release.
+
 ## 2026-11-27 14:55 EST: native video V4, the whole clip to a model that reads video (merged `feature/native-video-v4`)
 
 Michael (11-27): "cut it and let's get Native video in next". Milestone 4 of [docs/design/video.md](docs/design/video.md), on weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video`, the video limits, `VIDEO_FALLBACK`). It goes out with the next release.
@@ -573,7 +590,7 @@ Ymir's model-upload plan, U4, desktop (GPUI) first, on Ymir 0.12.0's upload. Mic
 
 **Next:** merge, release, then `/ymir/rollouts/1` in Ymir and a rollout section in the dialog; the Flutter dialog.
 
-## 2026-11-24 13:25 EST: cert-only default for Ymir server links (in progress, branch `feat/cert-only-default`)
+## 2026-11-24 13:25 EST: cert-only default for Ymir server links (in progress, branch `feat/cert-only-default`; finished 2026-11-28, see the entry at the top)
 
 Michael approved: linking a Ymir server is cert-only by default, with an explicit opt-out for the full-identity link.
 
