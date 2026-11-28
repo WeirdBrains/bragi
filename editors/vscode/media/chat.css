@@ -17,3 +17,29 @@ button:hover { background: var(--vscode-button-hoverBackground); }
 .code .bar button { padding: 1px 6px; font-size: 0.85em; }
 pre { margin: 0; padding: 6px; overflow-x: auto; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); background: var(--vscode-textCodeBlock-background); }
 .error { color: var(--vscode-errorForeground); white-space: pre-wrap; margin-top: 4px; }
+
+.clip { gap: 6px; align-items: center; }
+.clip[hidden] { display: none; }
+.clip .warn { color: var(--vscode-editorWarning-foreground); }
+.video { margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+.video video { max-width: 100%; max-height: 50vh; background: #000; }
+.video .fallback { color: var(--vscode-editorWarning-foreground); }
+.video .strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.video .frame { display: flex; flex-direction: column; align-items: center; padding: 2px; font-size: 0.85em; }
+.video .frame img { width: 72px; height: 40px; object-fit: cover; }
+.approval { margin: 6px 0; padding: 6px; border: 1px solid var(--vscode-editorWarning-foreground); border-radius: 4px; }
+.approval .bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.files { flex-wrap: wrap; }
+.files[hidden] { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border: 1px solid var(--vscode-panel-border); border-radius: 3px; font-size: 0.85em; }
+.attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
+.attachments img { max-width: 160px; max-height: 120px; }
+.attachments audio { max-width: 100%; }
+.actions { display: flex; gap: 2px; margin-top: 4px; align-items: center; flex-wrap: wrap; }
+.actions .quick { opacity: 0; }
+.msg:hover .actions .quick, .actions .quick:focus-within { opacity: 1; }
+button.react { background: transparent; color: inherit; padding: 0 3px; }
+button.react.on { border: 1px solid var(--vscode-focusBorder); border-radius: 3px; }

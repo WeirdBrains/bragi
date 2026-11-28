@@ -33,6 +33,9 @@ pub enum Media {
     Image { mime: String, data: String },
     /// `format` is `wav` or `mp3`.
     Audio { format: String, data: String },
+    /// A clip sampled into timestamped frames and maybe its soundtrack ([`crate::video`]). It goes
+    /// to the model as plain image and audio parts; this only groups them for the chat.
+    Video(crate::video::Sampled),
 }
 
 impl Media {
@@ -41,13 +44,34 @@ impl Media {
         match self {
             Media::Image { .. } => Modalities::VISION,
             Media::Audio { .. } => Modalities::AUDIO,
+            Media::Video(v) => {
+                if v.audio.is_some() {
+                    Modalities::VISION.union(Modalities::AUDIO)
+                } else {
+                    Modalities::VISION
+                }
+            }
         }
     }
 
-    fn part(&self) -> ContentPart {
+    /// The content parts the model gets. A video is its leading line, then a `[00:07.5]` label
+    /// and the image for each frame, then the soundtrack.
+    fn parts(&self) -> Vec<ContentPart> {
         match self {
-            Media::Image { mime, data } => ContentPart::image(format!("data:{mime};base64,{data}")),
-            Media::Audio { format, data } => ContentPart::audio(data.clone(), format.clone()),
+            Media::Image { mime, data } => vec![ContentPart::image(format!("data:{mime};base64,{data}"))],
+            Media::Audio { format, data } => vec![ContentPart::audio(data.clone(), format.clone())],
+            Media::Video(v) => {
+                let mut parts = Vec::with_capacity(2 * v.frames.len() + 2);
+                parts.push(ContentPart::text(v.summary.clone()));
+                for f in &v.frames {
+                    parts.push(ContentPart::text(crate::video::label(f.at_ms)));
+                    parts.push(ContentPart::image(format!("data:{};base64,{}", f.mime, f.data)));
+                }
+                if let Some(wav) = &v.audio {
+                    parts.push(ContentPart::audio(wav.clone(), "wav"));
+                }
+                parts
+            }
         }
     }
 
@@ -56,6 +80,7 @@ impl Media {
         match self {
             Media::Image { .. } => "image",
             Media::Audio { .. } => "audio",
+            Media::Video(_) => "video",
         }
     }
 }
@@ -132,12 +157,19 @@ impl Attachment {
         Ok(Self { name, text, media: None })
     }
 
-    /// How a shell names it: `notes.md (3 lines)`, `shot.png (image)`, `hi.wav (audio)`.
+    /// How a shell names it: `notes.md (3 lines)`, `shot.png (image)`, `hi.wav (audio)`, and a
+    /// clip with how it goes: `clip.mp4 (video, whole clip (12.5 MiB))`, `clip.mp4 (video, 6 frames)`.
     pub fn label(&self) -> String {
         match &self.media {
+            Some(Media::Video(v)) => format!("{} (video, {})", self.name, v.send_label()),
             Some(m) => format!("{} ({})", self.name, m.kind()),
             None => format!("{} ({} lines)", self.name, self.text.lines().count()),
         }
+    }
+
+    /// A sampled clip as one attachment ([`crate::video::sample`]).
+    pub fn from_video(name: &str, sampled: crate::video::Sampled) -> Self {
+        Self { name: clean_name(name), text: String::new(), media: Some(Media::Video(sampled)) }
     }
 
     /// An attachment back from its parts (a shell hands them over as strings): `kind` is `image` or
@@ -145,6 +177,14 @@ impl Attachment {
     /// same limits as [`from_bytes`](Self::from_bytes) apply.
     pub fn from_media(name: &str, kind: &str, kind_type: &str, data: &str) -> Result<Self> {
         let name = clean_name(name);
+        if kind == "video" {
+            // A sampled clip travels between shell and core as its JSON (`Sampled`).
+            let sampled: crate::video::Sampled = serde_json::from_str(data).map_err(|_| bad(format!("{name} is not the video it was said to be")))?;
+            if sampled.frames.is_empty() || sampled.frames.iter().any(|f| f.data.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4) {
+                return Err(bad(format!("{name}: a video needs frames, each under {} KiB", MAX_IMAGE_BYTES / 1024)));
+            }
+            return Ok(Self::from_video(&name, sampled));
+        }
         let bytes = STANDARD.decode(data).map_err(|_| bad(format!("{name}: the data is not base64")))?;
         let attached = Self::from_bytes(&name, &bytes)?;
         match (&attached.media, kind) {
@@ -202,7 +242,7 @@ impl Attachment {
 /// Plain text when nothing is media.
 pub fn content(prompt: &str, attachments: &[Attachment]) -> Content {
     let text = render(prompt, attachments);
-    let media: Vec<ContentPart> = attachments.iter().filter_map(|a| a.media.as_ref()).map(Media::part).collect();
+    let media: Vec<ContentPart> = attachments.iter().filter_map(|a| a.media.as_ref()).flat_map(Media::parts).collect();
     if media.is_empty() {
         return Content::Text(text);
     }
@@ -211,6 +251,31 @@ pub fn content(prompt: &str, attachments: &[Attachment]) -> Content {
         parts.push(ContentPart::text(text));
     }
     parts.extend(media);
+    Content::Parts(parts)
+}
+
+/// [`content`] with the clip sent whole (Native video V4): the video attachment that goes whole
+/// ([`crate::video::Sampled::whole`]) becomes its leading line and one `video_url` part with
+/// `data_url` (`data:video/...;base64,...`) instead of its frames and soundtrack. Other
+/// attachments are as in [`content`].
+pub fn content_whole(prompt: &str, attachments: &[Attachment], data_url: &str) -> Content {
+    let text = render(prompt, attachments);
+    let mut parts = Vec::new();
+    if !text.is_empty() {
+        parts.push(ContentPart::text(text));
+    }
+    let mut sent = false;
+    for a in attachments {
+        match &a.media {
+            Some(Media::Video(v)) if v.whole.is_some() && !sent => {
+                sent = true;
+                parts.push(ContentPart::text(v.whole_summary(&a.name)));
+                parts.push(ContentPart::video(data_url));
+            }
+            Some(m) => parts.extend(m.parts()),
+            None => {}
+        }
+    }
     Content::Parts(parts)
 }
 
@@ -244,6 +309,10 @@ pub fn render(prompt: &str, attachments: &[Attachment]) -> String {
 pub fn check(attachments: &[Attachment]) -> Result<()> {
     if attachments.len() > MAX_PER_MESSAGE {
         return Err(bad(format!("at most {MAX_PER_MESSAGE} files per message")));
+    }
+    // A video is one attachment, and one per message: the frame budget is per request.
+    if attachments.iter().filter(|a| matches!(a.media, Some(Media::Video(_)))).count() > 1 {
+        return Err(bad("one video per message"));
     }
     Ok(())
 }
@@ -347,5 +416,38 @@ mod tests {
         let empty = d.path().join("empty");
         std::fs::create_dir_all(&empty).unwrap();
         assert!(Attachment::from_path(&empty).unwrap_err().message.contains("no text files"));
+    }
+
+    #[test]
+    fn a_whole_clip_goes_as_one_video_part_beside_the_other_attachments() {
+        let frames = vec![crate::video::VideoFrame { at_ms: 0, mime: "image/jpeg".into(), data: "AAAA".into() }; 3];
+        let v = crate::video::Sampled {
+            summary: "Video \"c.mp4\", 00:10, 3 frames sampled, with sound.".into(),
+            duration_ms: 10_000,
+            frames,
+            audio: Some("UklGRg==".into()),
+            clip: None,
+            stored: None,
+            whole: Some(crate::video::Whole { mime: "video/mp4".into(), bytes: 4, max_request_bytes: 1 << 20 }),
+        };
+        let clip = Attachment::from_video("c.mp4", v);
+        let notes = Attachment::from_bytes("notes.md", b"# hi\n").unwrap();
+        let img = Attachment::from_bytes("shot.png", PNG).unwrap();
+        assert_eq!(clip.label(), "c.mp4 (video, whole clip (4 bytes))");
+        let url = "data:video/mp4;base64,AQIDBA==";
+        let Content::Parts(parts) = content_whole("what?", &[notes, clip.clone(), img], url) else { panic!("parts") };
+        let videos: Vec<_> = parts.iter().filter(|p| matches!(p, ContentPart::VideoUrl { .. })).collect();
+        assert_eq!(videos, vec![&ContentPart::video(url)]);
+        assert_eq!(parts.iter().filter(|p| matches!(p, ContentPart::ImageUrl { .. })).count(), 1, "the picture, not the frames");
+        assert!(!parts.iter().any(|p| matches!(p, ContentPart::InputAudio { .. })), "the sound is in the clip");
+        assert!(matches!(&parts[0], ContentPart::Text { text } if text.contains("[attached file: notes.md]") && text.ends_with("what?")));
+        assert!(parts.iter().any(|p| matches!(p, ContentPart::Text { text } if text == "Video \"c.mp4\", 00:10, sent whole.")));
+        assert!(Content::Parts(parts.clone()).check().is_ok(), "a data:video URL passes weirdnet-agent's check");
+        let needs = parts.iter().fold(Modalities::TEXT, |n, p| n.union(p.needs()));
+        assert!(needs.video && needs.vision);
+        // The frames version is unchanged.
+        let Content::Parts(frames) = content("what?", &[clip]) else { panic!("parts") };
+        assert_eq!(frames.iter().filter(|p| matches!(p, ContentPart::ImageUrl { .. })).count(), 3);
+        assert!(!frames.iter().any(|p| matches!(p, ContentPart::VideoUrl { .. })));
     }
 }

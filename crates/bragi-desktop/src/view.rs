@@ -13,7 +13,7 @@ use bragi_core::demo::{DemoNode, Faults};
 use bragi_core::files::{FileKind, FileOrigin};
 use bragi_core::{
     AppState, Attachment, ChatEvent, ChatFile, ChatMessage, Choice, Config, Conversation, ConversationSummary, Core, LinkCheck, MessageState,
-    ModelStatus, NodeSearch, PairState, Role, Transport,
+    ModelStatus, NodeSearch, PairState, Role, Target, Transport,
 };
 use gpui::{
     App, Bounds, Context, Entity, Focusable, Image, ImageFormat, KeyBinding, MouseButton, ObjectFit, ScrollHandle, SharedString, Task, WeakEntity,
@@ -28,9 +28,14 @@ mod delete;
 mod endpoints;
 mod models;
 mod models_scenario;
+mod on_device;
 mod react;
 mod settings_scenario;
 mod themes;
+mod training;
+mod upload;
+mod upload_scenario;
+mod wake;
 
 actions!(bragi, [Quit, Stop, ChatPageUp, ChatPageDown, ChatTop, ChatBottom]);
 
@@ -84,6 +89,12 @@ pub struct BragiView {
     attachments: Vec<Attachment>,
     attach_input: Entity<TextInput>,
     attach_open: bool,
+    /// The video limits chip for the model the next message goes to, the editor for this
+    /// device's override (`context=8192 image_tokens=256`), and a clip being sampled (LF-43).
+    video_limits: Option<bragi_core::video::LimitsView>,
+    video_limits_open: bool,
+    video_limits_input: Entity<TextInput>,
+    video_busy: bool,
     agent: bool,
     card: Option<Card>,
     notice: Option<String>,
@@ -118,6 +129,15 @@ pub struct BragiView {
     player: Option<crate::audio::Player>,
     audio_loading: Option<String>,
     audio_tick: Option<Task<()>>,
+    /// The clip playing inline (one media clip at a time with the audio files: the same
+    /// `deck`), the one being opened, why a clip can't play inline (by file id), and the timer
+    /// that moves the picture (LF-43, V2).
+    video: Option<crate::video::VideoPlayback>,
+    video_opening: Option<String>,
+    video_fallbacks: HashMap<String, bragi_core::video_play::Fallback>,
+    video_tick: Option<Task<()>>,
+    /// The player put the window fullscreen (and puts it back when it leaves fullscreen).
+    video_window_fullscreen: bool,
     /// Deleting history (see `delete`): the delete waiting to be confirmed, the typed word Clear
     /// all history wants, the last delete while it can be undone, and the Settings view.
     confirm: Option<delete::Confirm>,
@@ -136,6 +156,16 @@ pub struct BragiView {
     models: models::Models,
     models_query: Entity<TextInput>,
     models_scroll: ScrollHandle,
+    /// The Training toggle on the Models screen (see `training`).
+    training: training::Training,
+    /// The upload dialog's name and license fields.
+    upload_name: Entity<TextInput>,
+    upload_license: Entity<TextInput>,
+    upload_rollout: Entity<TextInput>,
+    /// The new rollout version's share, in percent (0 to 100).
+    upload_canary: Entity<TextInput>,
+    /// Unfinished uploads (Resume), as `bragi-core` keeps them.
+    models_pending: Vec<bragi_core::PendingUpload>,
     /// Endpoints, links, folders and the target picker (see `endpoints`).
     prefs: endpoints::Prefs,
     fields: endpoints::Fields,
@@ -162,7 +192,14 @@ impl BragiView {
         let theme = Theme::from_palette(&core.appearance().palette());
         let prompt = cx.new(|cx| TextInput::new("Ask anything…", theme, cx));
         let link_input = cx.new(|cx| TextInput::new("Link code or node address", theme, cx));
-        let attach_input = cx.new(|cx| TextInput::new("Path of a text, image or audio file…", theme, cx));
+        let attach_input = cx.new(|cx| TextInput::new("Path of a text, image, audio or video file…", theme, cx));
+        let video_limits_input = cx.new(|cx| TextInput::new("context=8192 image_tokens=256 max_images=8", theme, cx));
+        cx.subscribe_in(&video_limits_input, window, |this, _, ev: &TextInputEvent, _, cx| {
+            if let TextInputEvent::Submit { .. } = ev {
+                this.save_video_limits(false, cx);
+            }
+        })
+        .detach();
         let confirm_input = cx.new(|cx| TextInput::new(delete::CLEAR_WORD, theme, cx));
         cx.subscribe_in(&confirm_input, window, |this, _, ev: &TextInputEvent, _, cx| match ev {
             TextInputEvent::Submit { .. } => this.confirm_delete(false, cx),
@@ -213,6 +250,10 @@ impl BragiView {
             }
         })
         .detach();
+        let upload_name = cx.new(|cx| TextInput::new("my-model-q4_k_m", theme, cx));
+        let upload_license = cx.new(|cx| TextInput::new("mit", theme, cx));
+        let upload_rollout = cx.new(|cx| TextInput::new("support", theme, cx));
+        let upload_canary = cx.new(|cx| TextInput::new("0", theme, cx));
         let theme_input = cx.new(|cx| TextInput::new("Name or path", theme, cx));
         cx.subscribe_in(&theme_input, window, |this, _, ev: &TextInputEvent, _, cx| match ev {
             TextInputEvent::Submit { .. } => this.theme_ask_submit(cx),
@@ -249,9 +290,18 @@ impl BragiView {
             player: None,
             audio_loading: None,
             audio_tick: None,
+            video: None,
+            video_opening: None,
+            video_fallbacks: HashMap::new(),
+            video_tick: None,
+            video_window_fullscreen: false,
             attachments: Vec::new(),
             attach_input,
             attach_open: false,
+            video_limits: None,
+            video_limits_open: false,
+            video_limits_input,
+            video_busy: false,
             agent: false,
             card: None,
             notice: None,
@@ -276,6 +326,12 @@ impl BragiView {
             models: models::Models { serve: true, ..Default::default() },
             models_query,
             models_scroll: ScrollHandle::new(),
+            training: training::Training::default(),
+            upload_name,
+            upload_license,
+            upload_rollout,
+            upload_canary,
+            models_pending: Vec::new(),
             prefs: endpoints::Prefs::default(),
             fields,
             _tasks: vec![follow],
@@ -291,7 +347,12 @@ impl BragiView {
             self.model = None;
         }
         let old_pool = self.state.pool.as_ref().map(|p| p.id.clone());
+        // The on-device model became ready or stopped being: the picker changes with it.
+        let picker_changed = self.state.on_device.ready() != s.on_device.ready();
         self.state = s;
+        if picker_changed {
+            self.refresh_prefs();
+        }
         if old_pool != self.state.pool.as_ref().map(|p| p.id.clone()) && old_pool.is_some() {
             self.current = None;
             self.reload();
@@ -556,6 +617,7 @@ impl BragiView {
         }
         self.deck.start(&conv, &file.id);
         self.player = None;
+        self.video = None;
         let bytes = match self.core.file_bytes(&conv, &file.id) {
             Ok((_, b)) => b,
             Err(e) => {
@@ -592,6 +654,170 @@ impl BragiView {
             });
         })
         .detach();
+    }
+
+    /// Play or pause the clip of attachment `key` (`<message id>#a<n>`) inline. Another clip
+    /// (audio or video) stops first. The soundtrack is read and decoded off the UI thread; when the
+    /// clip can't play here the card says why and offers the system player.
+    pub fn play_video(&mut self, key: &str, sampled: &bragi_core::video::Sampled, then_seek: Option<u64>, cx: &mut Context<Self>) {
+        let Some(conv) = self.current.as_ref().map(|c| c.id.clone()) else { return };
+        if let Some(v) = self.video.as_mut().filter(|v| v.key == key && v.conversation == conv) {
+            match then_seek {
+                Some(ms) => v.seek(ms),
+                None => v.toggle(),
+            }
+            self.tick_video(cx);
+            return cx.notify();
+        }
+        let clip = match self.core.playable_clip(sampled) {
+            Ok(p) => p,
+            Err(why) => {
+                self.video_fallbacks.insert(key.to_string(), why);
+                return cx.notify();
+            }
+        };
+        let Some(bin) = bragi_core::video::Ffmpeg::locate() else {
+            self.video_fallbacks.insert(key.to_string(), bragi_core::video_play::Fallback::NoDecoder);
+            return cx.notify();
+        };
+        self.deck.start(&conv, key);
+        self.player = None;
+        self.video = None;
+        self.video_fallbacks.remove(key);
+        self.video_opening = Some(key.to_string());
+        let (path, key) = (clip.clone(), key.to_string());
+        let job = cx.background_executor().spawn(async move {
+            use bragi_core::video::FrameSource as _;
+            let probe = bragi_core::video::FfmpegCli::open(bin.clone(), &path)?.probe()?;
+            let sound = match bragi_core::video_play::soundtrack(&bin, &path)? {
+                Some(wav) => Some(bragi_core::audio::decode(wav, "soundtrack.wav")?),
+                None => None,
+            };
+            Ok::<_, bragi_core::CoreError>((bin, probe, sound))
+        });
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let r = job.await;
+            let _ = this.update(cx, |v, cx| {
+                if v.video_opening.as_deref() == Some(key.as_str()) {
+                    v.video_opening = None;
+                }
+                if !v.deck.is(&conv, &key) {
+                    return;
+                }
+                match r {
+                    Ok((bin, probe, sound)) => {
+                        let (fps, width) = bragi_core::video_play::decode_shape(probe.fps, probe.width);
+                        let decode_path = clip.clone();
+                        let start: crate::video::StartDecode = Box::new(move |at| {
+                            bragi_core::video_play::Decoder::start(&bin, &decode_path, at, fps, width).map(crate::video::Feed::Ffmpeg)
+                        });
+                        let has_sound = sound.is_some();
+                        let pcm = sound.unwrap_or_else(|| bragi_core::video_play::silence(probe.duration_ms));
+                        let device = !std::env::var("BRAGI_AUDIO").is_ok_and(|x| x == "null");
+                        let mut p = crate::video::VideoPlayback::open(&conv, &key, pcm, has_sound, device, start);
+                        if let Some(ms) = then_seek {
+                            p.seek(ms);
+                        }
+                        v.video = Some(p);
+                        v.tick_video(cx);
+                    }
+                    Err(e) => {
+                        v.deck.stop();
+                        v.video_fallbacks.insert(key.clone(), bragi_core::video_play::Fallback::CantDecode(e.message));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Moves the picture along while a clip plays (about 15 times a second).
+    fn tick_video(&mut self, cx: &mut Context<Self>) {
+        if self.video_tick.is_some() {
+            return;
+        }
+        self.video_tick = Some(cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(66)).await;
+                let go = this
+                    .update(cx, |v, cx| {
+                        let Some(p) = v.video.as_mut() else {
+                            v.video_tick = None;
+                            return false;
+                        };
+                        p.tick(Instant::now());
+                        if let Some(why) = p.fallback.clone() {
+                            v.video_fallbacks.insert(p.key.clone(), why);
+                        }
+                        cx.notify();
+                        let go = p.playing();
+                        if !go {
+                            v.video_tick = None;
+                        }
+                        go
+                    })
+                    .unwrap_or(false);
+                if !go {
+                    break;
+                }
+            }
+        }));
+    }
+
+    pub fn seek_video(&mut self, fraction: f64, cx: &mut Context<Self>) {
+        if let Some(p) = self.video.as_mut() {
+            p.seek(bragi_core::audio::seek_ms(fraction, p.duration_ms));
+            p.tick(Instant::now());
+            cx.notify();
+        }
+    }
+
+    /// The clip fills the window, or back to its card.
+    pub fn fullscreen_video(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(p) = self.video.as_mut() {
+            p.toggle_fullscreen();
+            self.sync_window_fullscreen(window);
+            cx.notify();
+        }
+    }
+
+    /// Puts the window fullscreen with the player, and back when the player leaves fullscreen
+    /// (Escape, the button, a fallback, another chat), unless the user made it fullscreen.
+    fn sync_window_fullscreen(&mut self, window: &mut Window) {
+        let want = self.video.as_ref().is_some_and(|p| p.fullscreen);
+        match crate::video::window_fullscreen(want, self.video_window_fullscreen, window.is_fullscreen()) {
+            Some(on) => {
+                window.toggle_fullscreen();
+                self.video_window_fullscreen = on;
+            }
+            None if !want => self.video_window_fullscreen = false,
+            None => {}
+        }
+    }
+
+    pub fn mute_video(&mut self, cx: &mut Context<Self>) {
+        if let Some(p) = self.video.as_mut() {
+            p.toggle_mute(!std::env::var("BRAGI_AUDIO").is_ok_and(|x| x == "null"));
+            cx.notify();
+        }
+    }
+
+    /// The clip in the system player (`xdg-open`, `open`, `start`).
+    pub fn open_video_externally(&mut self, sampled: &bragi_core::video::Sampled, cx: &mut Context<Self>) {
+        let r = self
+            .core
+            .playable_clip(sampled)
+            .map_err(|why| why.message())
+            .and_then(|p| bragi_core::video_play::open_externally(&p).map_err(|e| e.message));
+        if let Some(p) = self.video.as_mut().filter(|p| p.playing()) {
+            p.toggle();
+        }
+        self.notice = Some(match r {
+            Ok(()) => "Opened in the system player.".into(),
+            Err(e) => e,
+        });
+        cx.notify();
     }
 
     /// A click on the seek bar of file `id`, at `fraction` of its length.
@@ -646,7 +872,13 @@ impl BragiView {
             Some(rest) => std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|| PathBuf::from(path)),
             None => PathBuf::from(path),
         };
-        match Attachment::from_path(&path) {
+        // A video is sampled off the UI thread for the model the message goes to, sized from the
+        // pool's or the endpoint's limits (LF-43).
+        if bragi_core::video::is_video_path(&path) {
+            return self.attach_video(path, cx);
+        }
+        let attached = Attachment::from_path(&path);
+        match attached {
             Ok(a) => {
                 self.attachments.push(a);
                 self.attach_input.update(cx, |i, cx| i.set_text("", cx));
@@ -655,6 +887,143 @@ impl BragiView {
             }
             Err(e) => self.notice = Some(e.message),
         }
+        cx.notify();
+    }
+
+    /// Where a clip for the next message goes and the model it is sized for: an endpoint's model
+    /// when the chat goes to an endpoint, else the picked model or the pool's default.
+    fn video_target(&self) -> Result<(Option<Target>, String), String> {
+        let target = match &self.current {
+            Some(c) => self.core.session_target(&c.id).target,
+            None => self.prefs.new_target.clone(),
+        };
+        if let Some(Target::Endpoint { model, .. }) = &target {
+            return if model.is_empty() {
+                Err("Pick the endpoint's model first: a video is sampled for the model it goes to.".into())
+            } else {
+                Ok((target.clone(), model.clone()))
+            };
+        }
+        self.model().map(|m| (target, m)).ok_or_else(|| "Pick a model first: a video is sampled for the model it goes to.".into())
+    }
+
+    fn attach_video(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.video_busy || self.attachments.iter().any(|a| matches!(a.media, Some(bragi_core::Media::Video(_)))) {
+            self.notice = Some("One video per message.".into());
+            return cx.notify();
+        }
+        let (target, model) = match self.video_target() {
+            Ok(t) => t,
+            Err(e) => {
+                self.notice = Some(e);
+                return cx.notify();
+            }
+        };
+        let history: Vec<&str> = self.current.as_ref().map(|c| c.messages.iter().map(|m| m.text.as_str()).collect()).unwrap_or_default();
+        let reserved = bragi_core::video::history_tokens(history);
+        let core = self.core.clone();
+        let job = self.core.handle().spawn(async move {
+            let plan = core.video_plan(target.as_ref(), &model).await?;
+            let prefs = core.video_prefs();
+            let core2 = core.clone();
+            let model2 = model.clone();
+            let a = tokio::task::spawn_blocking(move || core2.attach_video_file(&path, &model2, &plan, &prefs, reserved))
+                .await
+                .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, e.to_string()))??;
+            let view = core.video_limits_view(target.as_ref(), &model).await.ok();
+            Ok::<_, bragi_core::CoreError>((a, view))
+        });
+        self.video_busy = true;
+        self.notice = Some("Reading frames…".into());
+        cx.notify();
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let r = job.await.map_err(|e| e.to_string()).and_then(|r| r.map_err(|e| e.message));
+            let _ = this.update(cx, |v, cx| {
+                v.video_busy = false;
+                match r {
+                    Ok((a, view)) => {
+                        v.attachments.push(a);
+                        v.attach_input.update(cx, |i, cx| i.set_text("", cx));
+                        v.attach_open = false;
+                        v.notice = None;
+                        if view.is_some() {
+                            v.video_limits = view;
+                        }
+                    }
+                    Err(e) => {
+                        v.notice = Some(e);
+                        v.open_video_limits(cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens the video limits editor for the model the next message goes to, with this device's
+    /// override in it and the chip above it.
+    pub fn open_video_limits(&mut self, cx: &mut Context<Self>) {
+        let (target, model) = match self.video_target() {
+            Ok(t) => t,
+            Err(e) => {
+                self.notice = Some(e);
+                return cx.notify();
+            }
+        };
+        let core = self.core.clone();
+        let job = self.core.handle().spawn(async move { core.video_limits_view(target.as_ref(), &model).await });
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            let r = job.await;
+            let _ = this.update(cx, |v, cx| {
+                match r {
+                    Ok(Ok(view)) => {
+                        let text = view.user.to_text();
+                        v.video_limits_input.update(cx, |i, cx| i.set_text(&text, cx));
+                        v.video_limits = Some(view);
+                        v.video_limits_open = true;
+                    }
+                    Ok(Err(e)) => v.notice = Some(e.message),
+                    Err(e) => v.notice = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Saves the editor's limits for the model (`clear`: removes them). Says which values are
+    /// ignored because the override only tightens what the model reports.
+    pub fn save_video_limits(&mut self, clear: bool, cx: &mut Context<Self>) {
+        let Some(view) = self.video_limits.clone() else { return };
+        let user = if clear {
+            bragi_core::video::ModelLimits::default()
+        } else {
+            match bragi_core::video::ModelLimits::parse(self.video_limits_input.read(cx).text()) {
+                Ok(l) => l,
+                Err(e) => {
+                    self.notice = Some(e.message);
+                    return cx.notify();
+                }
+            }
+        };
+        if let Err(e) = self.core.set_video_override(&view.model, user) {
+            self.notice = Some(e.message);
+            return cx.notify();
+        }
+        let ignored = view.ignored(&user);
+        let next = bragi_core::video::LimitsView::new(view.model.clone(), view.reported, user);
+        self.notice = Some(if clear {
+            format!("Cleared your video limits for {}.", view.model)
+        } else if ignored.is_empty() {
+            format!("Saved your video limits for {}.", view.model)
+        } else {
+            format!("Saved. {} can only tighten what {} reports, so it is ignored.", ignored.join(", "), view.model)
+        });
+        if clear {
+            self.video_limits_input.update(cx, |i, cx| i.set_text("", cx));
+        }
+        self.video_limits = Some(next);
         cx.notify();
     }
 
@@ -699,7 +1068,11 @@ impl BragiView {
         cx.notify();
     }
 
+    /// Escape (or ■ Stop): leaves a fullscreen clip first, otherwise stops the answer.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        if self.video.as_mut().is_some_and(|p| p.exit_fullscreen()) {
+            return cx.notify();
+        }
         if let Some(s) = &self.streaming {
             self.core.cancel(&s.request_id);
         }
@@ -1113,6 +1486,7 @@ impl BragiView {
             } else {
                 String::new()
             };
+            let from = m.origin_tag().map(|o| format!(" · {o}")).unwrap_or_default();
             let id = m.id.clone();
             row = row.child(
                 div()
@@ -1132,7 +1506,7 @@ impl BragiView {
                     .on_click(cx.listener(move |v, _, _, cx| v.pick_model(&id, cx)))
                     .child(div().w(px(8.)).h(px(8.)).rounded(px(4.)).bg(rgb(dot)))
                     .child(div().text_size(px(13.)).text_color(rgb(t.text_primary)).child(m.id.clone()))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.text_secondary)).child(format!("{label}{speed}{on}"))),
+                    .child(div().text_size(px(11.)).text_color(rgb(t.text_secondary)).child(format!("{label}{speed}{on}{from}"))),
             );
         }
         row
@@ -1256,7 +1630,11 @@ impl BragiView {
                 )
                 .children(self.thinking(i, m, cx))
                 .child(self.message_text(i, m, cx))
-                .children(files.iter().map(|f| self.file_card(m, f, cx))),
+                .children(m.attachments.iter().enumerate().filter_map(|(n, a)| match &a.media {
+                    Some(bragi_core::Media::Video(v)) if !m.id.is_empty() => Some(self.video_card(m, n, &a.name, v, cx)),
+                    _ => None,
+                }))
+                .children(files.iter().filter(|f| !is_video_file(m, &f.id)).map(|f| self.file_card(m, f, cx))),
         )
     }
 
@@ -1344,6 +1722,172 @@ impl BragiView {
             )
             .children(preview.map(|i| img(i).max_w(px(320.)).max_h(px(220.)).object_fit(ObjectFit::Contain)))
             .children(player)
+    }
+
+    /// A clip in the chat: the inline player (picture, Play/Pause, a seek bar, elapsed / total,
+    /// Mute, Fullscreen, System player) or why it can't play here, then the frames the model saw (a click
+    /// plays from there).
+    fn video_card(&self, m: &ChatMessage, n: usize, name: &str, v: &bragi_core::video::Sampled, cx: &mut Context<Self>) -> gpui::Div {
+        let t = self.theme;
+        let key = format!("{}#a{n}", m.id);
+        let conv = self.current.as_ref().map(|c| c.id.as_str()).unwrap_or("");
+        let mine = self.video.as_ref().filter(|p| p.key == key && p.conversation == conv);
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .mt(px(4.))
+            .p(px(8.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(rgb(t.border))
+            .bg(rgb(t.background))
+            .child(div().text_size(px(13.)).text_color(rgb(t.text_primary)).child(bragi_core::video_play::bubble(name, v)));
+        let picture = mine.and_then(|p| p.frame.as_ref().map(|(_, i)| i.clone())).or_else(|| self.video_thumb(&key, v, 0));
+        if let Some(i) = picture {
+            card = card.child(img(i).max_w(px(480.)).max_h(px(270.)).object_fit(ObjectFit::Contain));
+        }
+        card = card.child(self.video_controls(&key, v, false, cx));
+        // The frames the model saw; a click plays from there.
+        let mut strip = div().flex().flex_row().flex_wrap().gap(px(4.));
+        for (i, f) in v.frames.iter().enumerate() {
+            let (k2, s2, at) = (key.clone(), v.clone(), f.at_ms);
+            let thumb = self.video_thumb(&key, v, i);
+            strip = strip.child(
+                div()
+                    .id(SharedString::from(format!("vframe-{key}-{i}")))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .cursor_pointer()
+                    .children(thumb.map(|im| img(im).w(px(72.)).h(px(40.)).object_fit(ObjectFit::Cover)))
+                    .child(div().text_size(px(10.)).text_color(rgb(t.text_secondary)).child(bragi_core::video::label(at)))
+                    .on_click(cx.listener(move |view, _, _, cx| view.play_video(&k2, &s2, Some(at), cx))),
+            );
+        }
+        card.child(div().text_size(px(11.)).text_color(rgb(t.text_secondary)).child("Frames the model saw")).child(strip)
+    }
+
+    /// A clip's controls: Play/Pause, the seek bar, elapsed / total, Mute, Fullscreen and System
+    /// player, or why it can't play here. The card and the fullscreen player share them.
+    fn video_controls(&self, key: &str, v: &bragi_core::video::Sampled, fullscreen: bool, cx: &mut Context<Self>) -> gpui::Div {
+        const STEPS: usize = 48;
+        // The fullscreen copy of the controls draws over the card's: its own element ids.
+        let tag = if fullscreen { "fs-" } else { "" };
+        let t = self.theme;
+        let conv = self.current.as_ref().map(|c| c.id.as_str()).unwrap_or("");
+        let mine = self.video.as_ref().filter(|p| p.key == key && p.conversation == conv);
+        let (playing, pos, total) = match mine {
+            Some(p) => (p.playing(), p.position_ms(), p.duration_ms),
+            None => (false, 0, v.duration_ms),
+        };
+        let fallback = self.video_fallbacks.get(key);
+        let label = if self.video_opening.as_deref() == Some(key) {
+            "…"
+        } else if playing {
+            "❚❚ Pause"
+        } else {
+            "▶ Play"
+        };
+        let sampled = v.clone();
+        let external = v.clone();
+        let mut controls = div().flex().flex_row().gap(px(10.)).items_center();
+        if fallback.is_none() {
+            let filled = (bragi_core::audio::progress(pos, total) * STEPS as f64).round() as usize;
+            let k2 = key.to_string();
+            controls = controls.child(
+                self.button(SharedString::from(format!("{tag}vplay-{key}")), label, false)
+                    .on_click(cx.listener(move |view, _, _, cx| view.play_video(&k2, &sampled, None, cx))),
+            );
+            if mine.is_some() {
+                controls = controls.child(div().flex().flex_row().flex_1().min_w(px(80.)).h(px(16.)).items_center().children((0..STEPS).map(|k| {
+                    div()
+                        .id(SharedString::from(format!("{tag}vseek-{key}-{k}")))
+                        .flex_1()
+                        .h(px(16.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .child(div().w_full().h(px(4.)).bg(rgb(if k < filled { t.accent } else { t.border })))
+                        .on_click(cx.listener(move |view, _, _, cx| view.seek_video((k as f64 + 0.5) / STEPS as f64, cx)))
+                })));
+            }
+            controls = controls.child(div().text_size(px(12.)).text_color(rgb(t.text_secondary)).child(bragi_core::audio::times(pos, total)));
+            if let Some(p) = mine.filter(|p| p.has_sound) {
+                controls = controls.child(
+                    self.button(SharedString::from(format!("{tag}vmute-{key}")), if p.muted { "Unmute" } else { "Mute" }, false)
+                        .on_click(cx.listener(|view, _, _, cx| view.mute_video(cx))),
+                );
+            }
+            if mine.is_some() {
+                let (id, text) = if fullscreen { ("vfull-exit", "Exit fullscreen (Esc)") } else { ("vfull", "⛶ Fullscreen") };
+                controls = controls.child(
+                    self.button(SharedString::from(format!("{tag}{id}-{key}")), text, false)
+                        .on_click(cx.listener(|view, _, window, cx| view.fullscreen_video(window, cx))),
+                );
+            }
+        } else if let Some(why) = fallback {
+            controls = controls.child(div().flex_1().text_size(px(12.)).text_color(rgb(t.warning)).child(why.message()));
+        }
+        if bragi_core::video_play::clip_available(v) {
+            controls = controls.child(
+                self.button(SharedString::from(format!("{tag}vopen-{key}")), "Open in system player", fallback.is_some())
+                    .on_click(cx.listener(move |view, _, _, cx| view.open_video_externally(&external, cx))),
+            );
+        }
+        controls
+    }
+
+    /// The clip playing fullscreen: the picture filling the window over the chat, the controls
+    /// under it. Escape or Exit fullscreen comes back to the card.
+    fn video_fullscreen(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+        let conv = self.current.as_ref()?;
+        let p = self.video.as_ref().filter(|p| p.fullscreen && p.conversation == conv.id)?;
+        let (id, n) = p.key.rsplit_once("#a")?;
+        let n: usize = n.parse().ok()?;
+        let m = conv.messages.iter().find(|m| m.id == id)?;
+        let Some(bragi_core::Media::Video(v)) = m.attachments.get(n)?.media.as_ref() else { return None };
+        let picture = p.frame.as_ref().map(|(_, i)| i.clone()).or_else(|| self.video_thumb(&p.key, v, 0));
+        Some(
+            div()
+                .id("video-fullscreen")
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .flex_col()
+                .bg(rgb(0x000000))
+                .occlude()
+                .p(px(12.))
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h(px(0.))
+                        .items_center()
+                        .justify_center()
+                        .children(picture.map(|i| img(i).size_full().object_fit(ObjectFit::Contain))),
+                )
+                .child(self.video_controls(&p.key, v, true, cx)),
+        )
+    }
+
+    /// Frame `i` of a clip as a picture, decoded once.
+    fn video_thumb(&self, key: &str, v: &bragi_core::video::Sampled, i: usize) -> Option<Arc<Image>> {
+        use base64::Engine as _;
+        let conv = self.current.as_ref().map(|c| c.id.as_str()).unwrap_or("");
+        self.previews
+            .borrow_mut()
+            .entry(format!("{conv}/{key}/f{i}"))
+            .or_insert_with(|| {
+                let f = v.frames.get(i)?;
+                let format = ImageFormat::from_mime_type(&f.mime)?;
+                let bytes = base64::engine::general_purpose::STANDARD.decode(&f.data).ok()?;
+                Some(Arc::new(Image::from_bytes(format, bytes)))
+            })
+            .clone()
     }
 
     /// An audio file's player: Play/Pause, a seek bar (a click goes there) and elapsed / total.
@@ -1566,6 +2110,61 @@ impl BragiView {
             }
             above = above.child(chips);
         }
+        let has_video = self.attachments.iter().any(|a| matches!(a.media, Some(bragi_core::Media::Video(_))));
+        if let Some(view) = self.video_limits.as_ref().filter(|_| has_video || self.video_limits_open) {
+            any = true;
+            let open = self.video_limits_open;
+            above = above.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(8.))
+                    .items_center()
+                    .pt(px(8.))
+                    .child(
+                        div()
+                            .id("video-chip")
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(if view.ready() { t.text_secondary } else { t.error }))
+                            .child(view.chip()),
+                    )
+                    .child(self.button("video-limits", if open { "Close" } else { "Limits" }, false).on_click(cx.listener(move |v, _, _, cx| {
+                        if open {
+                            v.video_limits_open = false;
+                            cx.notify();
+                        } else {
+                            v.open_video_limits(cx);
+                        }
+                    }))),
+            );
+            if open {
+                above = above.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(8.))
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .px(px(12.))
+                                .py(px(8.))
+                                .rounded(px(8.))
+                                .bg(rgb(t.surface))
+                                .text_size(px(13.))
+                                .child(self.video_limits_input.clone()),
+                        )
+                        .child(self.button("video-limits-save", "Save", true).on_click(cx.listener(|v, _, _, cx| v.save_video_limits(false, cx))))
+                        .child(self.button("video-limits-clear", "Clear", false).on_click(cx.listener(|v, _, _, cx| v.save_video_limits(true, cx)))),
+                );
+                above = above.child(div().text_size(px(11.)).text_color(rgb(t.text_secondary)).child(format!(
+                    "Reported: {}. Yours fill what isn't reported and can only tighten what is. Keys: {}.",
+                    view.reported.describe(),
+                    bragi_core::video::OVERRIDE_KEYS.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")
+                )));
+            }
+        }
         if self.attach_open {
             any = true;
             above = above.child(
@@ -1647,13 +2246,16 @@ impl BragiView {
 }
 
 impl Render for BragiView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         // A clip stops when the chat on screen changes.
         if self.deck.shown(self.current.as_ref().map(|c| c.id.as_str())) {
             self.player = None;
             self.audio_loading = None;
+            self.video = None;
+            self.video_opening = None;
         }
+        self.sync_window_fullscreen(window);
         if std::mem::take(&mut self.recheck) {
             self.stick = self.at_bottom();
         }
@@ -1694,6 +2296,8 @@ impl Render for BragiView {
             .children(self.confirm_card(cx))
             .children(self.prefs_overlay(cx))
             .children(self.models_overlay(cx))
+            .children(self.upload_overlay(cx))
+            .children(self.video_fullscreen(cx))
     }
 }
 
@@ -2376,6 +2980,14 @@ pub fn run(launch: Launch) -> std::process::ExitCode {
     core.shutdown();
     drop(demo);
     std::process::ExitCode::from(EXIT.load(Ordering::SeqCst))
+}
+
+/// Whether file card `id` of message `m` is a clip (drawn by its video card instead).
+fn is_video_file(m: &ChatMessage, id: &str) -> bool {
+    id.strip_prefix(&format!("{}#a", m.id))
+        .and_then(|n| n.parse::<usize>().ok())
+        .and_then(|n| m.attachments.get(n))
+        .is_some_and(|a| matches!(a.media, Some(bragi_core::Media::Video(_))))
 }
 
 #[cfg(test)]

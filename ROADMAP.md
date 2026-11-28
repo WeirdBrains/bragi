@@ -4,7 +4,7 @@
 
 Bragi is the chat client for a Ymir cloud. Every milestone ships its features in the shared Rust core for both the desktop and phone shells, so neither falls behind. The plan lives in Ymir's design doc.
 
-Updated 2026-11-24. Design: [docs/DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md#bragi-milestones).
+Updated 2026-11-27. Design: [docs/DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md#bragi-milestones).
 
 ## B1 Core and both shells (Done)
 
@@ -20,19 +20,19 @@ Weirdnet crates: `weirdnet-agent`.
 
 ## B3 Platforms (In progress)
 
-iOS, macOS and Windows, and Android packaging for the apk, aab and F-Droid. Released in v0.1.0: Linux packages and tarballs, macOS dmg, Windows installers, Android apks and an unsigned iOS ipa. Next: store listings (Play, F-Droid, TestFlight), signing with a release key, and finishing the F-Droid draft recipe.
+iOS, macOS and Windows, and Android packaging for the apk, aab and F-Droid. Released in v0.1.0: Linux packages and tarballs, macOS dmg, Windows installers, Android apks and an unsigned iOS ipa. The F-Droid recipe passes `fdroid lint`, with store text and icon in fastlane metadata, and F-Droid builds pair by typed code without the ML Kit QR scanner (from v0.15.0). Next: submitting it to fdroiddata, store listings (Play, TestFlight) and signing with a release key.
 
 Weirdnet crates: none new.
 
 ## B4 Sync and optional extras (In progress)
 
-Chat history on the shared context store, so a conversation follows you between devices: built and shown on both shells. A per-chat training consent for Ymir's training export (off unless you mark a chat, and synced like the chat) is built in every shell. Next: push wake-ups and an optional on-device model.
+Chat history on the shared context store, so a conversation follows you between devices: built and shown on both shells. A per-chat training consent for Ymir's training export (off unless you mark a chat, and synced like the chat) is built in every shell. Wake-ups (weirdnet-push): each device shares a sealed wake card only with your linked devices, refuses stale or repeated wakes, and can keep an opt-in relay wake connection (off by default, with its battery cost shown; an Android foreground service, so F-Droid builds can be woken without Google push). An optional on-device model (weirdnet-model, llama.cpp in-process) is built in every shell: off by default, a model downloads only after you agree to what, how big and from where, and it then shows in the picker as "On this device" and answers when no node is reachable. The engine is in builds with the `on-device` Cargo feature, which every release build turns on: Linux, macOS (with Metal), Windows, Android and iOS (with Metal). Next: APNs/FCM delivery.
 
-Weirdnet crates: `weirdnet-sync`, `weirdnet-push`.
+Weirdnet crates: `weirdnet-sync`, `weirdnet-push`, `weirdnet-model`.
 
 ## B5 Breadth (In progress)
 
-Text, image and audio attachments and agent mode (tool calls with approval cards) are built on both shells. The BSD desktop window does not build yet, so on BSD it is the terminal app only.
+Text, image and audio attachments and agent mode (tool calls with approval cards) are built on both shells. Video clips are sampled into frames sized from the model's limits and played in every shell; a model that reads video gets the whole clip when it fits its reported limits (weirdnet-agent 0.5.10), else the frames. The BSD desktop window does not build yet, so on BSD it is the terminal app only.
 
 Weirdnet crates: `weirdnet-agent`.
 
@@ -42,9 +42,9 @@ Any OpenAI-compatible server, with an optional API key, next to the Weirdnet poo
 
 Weirdnet crates: `weirdnet-agent`.
 
-## B7 Models on your pool (In progress)
+## B7 Models on your pool (Done)
 
-A Models screen on both shells: search the Hugging Face Hub with a fit badge for each of your Ymir nodes, pull a model to one node, the best-fitting one or all of them with progress and cancel, see what each node has, and remove with a confirm. It runs over Weirdnet with this device's own identity, and the nodes accept it only from devices linked to their owner; a device a node refuses is shown as needing an owner device. Built in the core, the Flutter app and the GPUI desktop shell, and tried against demo nodes and a mock Hub. Next: a check against a real Ymir node.
+A Models screen on both shells: search the Hugging Face Hub with a fit badge for each of your Ymir nodes, pull a model to one node, the best-fitting one or all of them with progress and cancel, see what each node has, and remove with a confirm. It runs over Weirdnet with this device's own identity, and the nodes accept it only from devices linked to their owner; a device a node refuses is shown as needing an owner device. Built in the core, the Flutter app and the GPUI desktop shell, and tried against demo nodes and a mock Hub. The desktop also uploads a GGUF model or LoRA adapter from this device to a node (Ymir 0.12.0), with progress, Cancel and Resume, an optional license, and the node's refusals such as too little free space, and can add the upload to a rollout on an inference node as its next version with a share of new conversations in percent, 0 to 100 (Ymir 0.13.0; the percentage needs Ymir 0.15.0) and have other nodes copy it node to node (Ymir 0.14.0). The model picker tags uploaded and trained models with their origin and license from the pool catalog (Ymir's U8). The Flutter app has the same upload dialog, and where a phone can't hold the file it shows the same upload as a `ymirctl` command for a computer that has it. A Training view on the Models screen (both shells) shows each node's training runs and jobs and the inference nodes' rollouts with each version's share, the canary and the run that trained it (Ymir 0.16.0). Checked against the real pool on 2026-11-27 (Ymir 0.20.0 to 0.22.0 nodes): a throwaway Bragi device linked with `ymirctl pool add`, then overview, training view, Hub search with fit badges, a pull with cancel and resume, remove with a confirm and an upload, all against real nodes; after `ymirctl pool revoke` every node refused it as needing an owner device (`crates/bragi-core/examples/b7_real_node.rs`).
 
 Weirdnet crates: `weirdnet-backends`, `weirdnet-model`.
 

@@ -1,7 +1,7 @@
 name: bragi
 description: "Bragi: chat with your own cloud over Weirdnet."
 publish_to: "none"
-version: 0.6.0+9
+version: 0.17.0+22
 homepage: https://github.com/WeirdBrains/bragi
 repository: https://github.com/WeirdBrains/bragi
 
@@ -14,6 +14,8 @@ dependencies:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
   flutter_rust_bridge_hooks: 2.13.0
+  # The build hook reads the target (hook/build.dart).
+  code_assets: ^2.2.0
   path_provider: ^2.1.5
   # 2.3.x pulls package:jni into desktop FFI plugin lists.
   path_provider_android: '>=2.2.5 <2.3.0'
@@ -25,6 +27,8 @@ dependencies:
   # Audio files in a chat play through the platform player, in the platform audio session.
   just_audio: ^0.10.6
   audio_session: ^0.2.4
+  # Video clips in a chat play through the platform player (ExoPlayer, AVPlayer) on phones.
+  video_player: ^2.10.0
   # Scans the desktop's pairing QR code (the desktop link).
   mobile_scanner: ^7.5.0
 

@@ -51,11 +51,11 @@ pub(crate) fn register(h: ChatHandle) -> ChatStarted {
     started(h)
 }
 
-fn core() -> Result<Core, String> {
+pub(crate) fn core() -> Result<Core, String> {
     slot().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.core.clone()).ok_or_else(|| "Bragi has not started".to_string())
 }
 
-fn err(e: bragi_core::CoreError) -> String {
+pub(crate) fn err(e: bragi_core::CoreError) -> String {
     e.message
 }
 
@@ -489,19 +489,25 @@ fn file_view(f: &bragi_core::ChatFile) -> FileView {
     }
 }
 
-fn attachment_view(a: &Attachment, with_data: bool) -> AttachmentView {
+pub(crate) fn attachment_view(a: &Attachment, with_data: bool) -> AttachmentView {
     let (kind, mime, data) = match &a.media {
         None => ("text", String::new(), String::new()),
         Some(Media::Image { mime, data }) => ("image", mime.clone(), data.clone()),
         Some(Media::Audio { format, data }) => ("audio", format.clone(), data.clone()),
+        Some(Media::Video(v)) => ("video", String::new(), v.to_json()),
     };
-    AttachmentView { name: a.name.clone(), text: a.text.clone(), kind: kind.into(), mime, data: if with_data { data } else { String::new() } }
+    // A clip's `text` says how it goes (`whole clip (12.5 MiB)` or `6 frames`) for the chip.
+    let text = match &a.media {
+        Some(Media::Video(v)) => v.send_label(),
+        _ => a.text.clone(),
+    };
+    AttachmentView { name: a.name.clone(), text, kind: kind.into(), mime, data: if with_data { data } else { String::new() } }
 }
 
 fn attachments(v: Vec<AttachmentView>) -> Result<Vec<Attachment>, String> {
     v.into_iter()
         .map(|a| match a.kind.as_str() {
-            "image" | "audio" => Attachment::from_media(&a.name, &a.kind, &a.mime, &a.data).map_err(err),
+            "image" | "audio" | "video" => Attachment::from_media(&a.name, &a.kind, &a.mime, &a.data).map_err(err),
             _ => Ok(Attachment { name: a.name, text: a.text, media: None }),
         })
         .collect()
@@ -595,6 +601,11 @@ pub fn demo_fail_next_answer_after(words: u32) -> Result<(), String> {
 #[frb(sync)]
 pub fn demo_node_address() -> Option<String> {
     slot().lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|r| r._demo.as_ref().map(|d| d.address()))
+}
+
+/// Writes a small demo GGUF model of `size` bytes at `path`, for tests and screenshots of uploads.
+pub fn demo_write_gguf(path: String, size: u32) -> Result<(), String> {
+    std::fs::write(path, bragi_core::demo_models::gguf(size as usize)).map_err(|e| e.to_string())
 }
 
 /// The demo node's answer to `prompt`, which a test compares a continued answer with.
@@ -1004,13 +1015,14 @@ fn form(f: EndpointForm) -> Result<(bragi_core::EndpointInput, bragi_core::KeyCh
     Ok((input, key, f.api_key))
 }
 
-fn target_of(t: &TargetView) -> Result<bragi_core::Target, String> {
+pub(crate) fn target_of(t: &TargetView) -> Result<bragi_core::Target, String> {
     match t.kind.as_str() {
         "pool" => Ok(bragi_core::Target::Pool),
         "endpoint" => Ok(bragi_core::Target::Endpoint {
             id: t.endpoint.clone().ok_or("an endpoint target needs an endpoint")?,
             model: t.model.clone().unwrap_or_default(),
         }),
+        "device" => Ok(bragi_core::Target::Device { model: t.model.clone().unwrap_or_default() }),
         other => Err(format!("unknown target `{other}`")),
     }
 }
@@ -1021,6 +1033,7 @@ fn target_view(t: &bragi_core::Target, label: String) -> TargetView {
         bragi_core::Target::Endpoint { id, model } => {
             TargetView { kind: "endpoint".into(), endpoint: Some(id.clone()), model: Some(model.clone()), label }
         }
+        bragi_core::Target::Device { model } => TargetView { kind: "device".into(), endpoint: None, model: Some(model.clone()), label },
     }
 }
 
@@ -1211,6 +1224,8 @@ pub struct StoredModelView {
     /// The id the node serves it under, when it does.
     pub served_as: Option<String>,
     pub state: Option<String>,
+    /// For an adapter: its base model (the upload dialog offers served models without one as bases).
+    pub base: Option<String>,
 }
 
 /// One device of the user's. `status` is `ready`, `not_model_node`, `needs_owner_device` (the node
@@ -1271,6 +1286,75 @@ pub struct ModelsEventView {
     pub done: u64,
     pub total: u64,
     pub served: bool,
+    /// `uploaded`: what happened on the node, when it was stored.
+    pub upload: Option<UploadedResultView>,
+}
+
+/// What a file on this device is, read here before anything is sent (the upload dialog).
+#[derive(Debug, Clone)]
+pub struct UploadPreviewView {
+    pub path: String,
+    /// `model`, `adapter` or `projector`.
+    pub kind: String,
+    pub format: String,
+    pub architecture: Option<String>,
+    pub base_model: Option<String>,
+    pub size: u64,
+    pub revision: String,
+    pub suggested_id: String,
+    /// One line: `model, GGUF, llama, 4.4 GB`.
+    pub summary: String,
+}
+
+/// An upload: the file here, the model node it goes to (peer id) and how it is recorded. A
+/// rollout is asked for when `rollout_name` is set: its next version on `rollout_inference` with
+/// `rollout_percent` (0 to 100) of new conversations. `copy_to` nodes copy it node to node.
+#[derive(Debug, Clone)]
+pub struct UploadSpecView {
+    pub path: String,
+    pub peer: String,
+    pub name: Option<String>,
+    pub adapter_for: Option<String>,
+    pub license: Option<String>,
+    pub persist: bool,
+    pub rollout_name: Option<String>,
+    pub rollout_inference: Option<String>,
+    pub rollout_percent: u32,
+    pub copy_to: Vec<String>,
+}
+
+/// A finished upload on its node.
+#[derive(Debug, Clone)]
+pub struct UploadedResultView {
+    pub id: String,
+    pub revision: String,
+    pub resumed: u64,
+    pub already_there: bool,
+    pub saved: Option<String>,
+    pub register_error: Option<String>,
+    pub adapter_note: Option<String>,
+    /// `NAME@N` and what the inference node said; `rollout_error` when adding failed.
+    pub rollout: Option<String>,
+    pub rollout_error: Option<String>,
+    pub rollout_commands: Vec<String>,
+    /// Each copy: `label: what happened` (`ok` false when it failed).
+    pub copies: Vec<UploadCopyView>,
+}
+
+#[derive(Debug, Clone)]
+pub struct UploadCopyView {
+    pub node: String,
+    pub ok: bool,
+    pub text: String,
+}
+
+/// An upload that was cancelled, cut off or under way when Bragi quit; sending it again resumes.
+#[derive(Debug, Clone)]
+pub struct PendingUploadView {
+    pub spec: UploadSpecView,
+    pub label: String,
+    pub size: u64,
+    pub started_ms: u64,
 }
 
 fn node_view(n: &bragi_core::ModelNode) -> ModelNodeView {
@@ -1341,6 +1425,21 @@ fn models_event_view(e: bragi_core::ModelsEvent) -> ModelsEventView {
         E::Done => ModelsEventView { kind: "done".into(), ..base },
         E::Cancelled => ModelsEventView { kind: "cancelled".into(), ..base },
         E::Failed { message } => ModelsEventView { kind: "failed".into(), text: Some(message), ..base },
+        E::Uploaded { node, result } => match result {
+            Ok(u) => {
+                let (model, size) = (u.id.clone(), u.size);
+                ModelsEventView {
+                    kind: "uploaded".into(),
+                    node: Some(node_view(&node)),
+                    model: Some(model),
+                    size,
+                    served: true,
+                    upload: Some(uploaded_view(u)),
+                    ..base
+                }
+            }
+            Err(m) => ModelsEventView { kind: "uploaded".into(), node: Some(node_view(&node)), text: Some(m), ..base },
+        },
     }
 }
 
@@ -1372,7 +1471,7 @@ pub async fn models_overview() -> Result<Vec<NodeModelsView>, String> {
                 models: n
                     .models
                     .into_iter()
-                    .map(|m| StoredModelView { id: m.id, size: m.size, complete: m.complete, served_as: m.served_as, state: m.state })
+                    .map(|m| StoredModelView { id: m.id, size: m.size, complete: m.complete, served_as: m.served_as, state: m.state, base: m.base })
                     .collect(),
             }
         })
@@ -1411,6 +1510,7 @@ pub fn follow_models(run_id: String, sink: StreamSink<ModelsEventView>) -> Resul
                 e,
                 bragi_core::ModelsEvent::SearchDone { .. }
                     | bragi_core::ModelsEvent::Done
+                    | bragi_core::ModelsEvent::Uploaded { .. }
                     | bragi_core::ModelsEvent::Cancelled
                     | bragi_core::ModelsEvent::Failed { .. }
             );
@@ -1419,6 +1519,132 @@ pub fn follow_models(run_id: String, sink: StreamSink<ModelsEventView>) -> Resul
             }
         }
     });
+    Ok(())
+}
+
+fn uploaded_view(u: bragi_core::UploadedView) -> UploadedResultView {
+    let (rollout, rollout_error) = match u.rollout {
+        Some(Ok(r)) => (Some(r), None),
+        Some(Err(e)) => (None, Some(e)),
+        None => (None, None),
+    };
+    UploadedResultView {
+        id: u.id,
+        revision: u.revision,
+        resumed: u.resumed,
+        already_there: u.already_there,
+        saved: u.saved,
+        register_error: u.register_error,
+        adapter_note: u.adapter_note,
+        rollout,
+        rollout_error,
+        rollout_commands: u.rollout_commands,
+        copies: u
+            .copies
+            .into_iter()
+            .map(|(node, r)| match r {
+                Ok(text) => UploadCopyView { node, ok: true, text },
+                Err(text) => UploadCopyView { node, ok: false, text },
+            })
+            .collect(),
+    }
+}
+
+fn spec_of(v: UploadSpecView) -> Result<bragi_core::UploadSpec, String> {
+    let mut s = bragi_core::UploadSpec::new(v.path, v.peer);
+    let some = |o: Option<String>| o.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    s.name = some(v.name);
+    if let Some(n) = &s.name {
+        bragi_core::models::upload::check_id(n)?;
+    }
+    s.adapter_for = some(v.adapter_for);
+    s.license = bragi_core::models::upload::check_license(v.license.as_deref())?;
+    s.persist = v.persist;
+    s.copy_to = v.copy_to.into_iter().filter(|p| *p != s.peer).collect();
+    if let Some(name) = some(v.rollout_name) {
+        let inference = some(v.rollout_inference).ok_or_else(|| "pick the inference node of the rollout".to_string())?;
+        if v.rollout_percent > bragi_core::models::ymir_rollouts::MAX_PERCENT {
+            return Err("the share is a percentage from 0 to 100, such as 20".into());
+        }
+        s.rollout = Some(bragi_core::RolloutAsk { inference, name, percent: v.rollout_percent });
+    }
+    Ok(s)
+}
+
+fn spec_view(s: bragi_core::UploadSpec) -> UploadSpecView {
+    let (rollout_name, rollout_inference, rollout_percent) = match s.rollout {
+        Some(r) => (Some(r.name), Some(r.inference), r.percent),
+        None => (None, None, 0),
+    };
+    UploadSpecView {
+        path: s.path.to_string_lossy().into_owned(),
+        peer: s.peer,
+        name: s.name,
+        adapter_for: s.adapter_for,
+        license: s.license,
+        persist: s.persist,
+        rollout_name,
+        rollout_inference,
+        rollout_percent,
+        copy_to: s.copy_to,
+    }
+}
+
+/// The inference nodes (peer ids) the pool catalog comes from: where an upload's rollout can go.
+#[frb(sync)]
+pub fn models_inference_nodes() -> Result<Vec<String>, String> {
+    Ok(core()?.state().catalog.nodes.iter().map(|n| n.id.clone()).collect())
+}
+
+/// The share presets the upload dialog offers for a rollout, in percent.
+#[frb(sync)]
+pub fn upload_percent_presets() -> Vec<u32> {
+    bragi_core::models::ymir_rollouts::PRESETS.to_vec()
+}
+
+/// Reads and hashes a file (or model folder) on this device: what it is, before anything is sent.
+pub async fn models_inspect_upload(path: String) -> Result<UploadPreviewView, String> {
+    let p = core()?.models_inspect_upload(std::path::PathBuf::from(path)).await?;
+    Ok(UploadPreviewView {
+        path: p.path.to_string_lossy().into_owned(),
+        summary: p.summary(),
+        kind: p.kind,
+        format: p.format,
+        architecture: p.architecture,
+        base_model: p.base_model,
+        size: p.size,
+        revision: p.revision,
+        suggested_id: p.suggested_id,
+    })
+}
+
+/// Starts an upload; stream it with `follow_models` (`progress`, then `uploaded`, or `failed`;
+/// `cancel` stops it and the node keeps the parts). Returns the run's id.
+pub fn models_upload(spec: UploadSpecView) -> Result<String, String> {
+    let spec = spec_of(spec)?;
+    core()?.models_upload(spec).map(keep_run).map_err(err)
+}
+
+/// The same upload as a `ymirctl` command for a computer that holds the file (`file` is its path
+/// there), for when this device can't hold it. Nodes are named by their labels.
+pub fn upload_command(spec: UploadSpecView, file: String, labels: Vec<ModelNodeView>) -> Result<String, String> {
+    let spec = spec_of(spec)?;
+    let label = |p: &str| labels.iter().find(|n| n.peer == p).map_or_else(|| p.to_string(), |n| n.label.clone());
+    Ok(spec.ymirctl_command(&file, &label))
+}
+
+/// Uploads that were cancelled, cut off or under way when Bragi quit; sending one again resumes.
+pub fn models_pending_uploads() -> Result<Vec<PendingUploadView>, String> {
+    Ok(core()?
+        .models_pending_uploads()
+        .into_iter()
+        .map(|p| PendingUploadView { spec: spec_view(p.spec), label: p.label, size: p.size, started_ms: p.started_ms })
+        .collect())
+}
+
+/// Drops a pending upload from the list (the node deletes its parts after 7 days).
+pub fn models_forget_upload(path: String, peer: String) -> Result<(), String> {
+    core()?.models_forget_upload(std::path::Path::new(&path), &peer);
     Ok(())
 }
 
@@ -1601,4 +1827,213 @@ pub fn theme_import_text(text: String, as_name: Option<String>) -> Result<String
 /// Contrast notes for one variant (text on background and the like).
 pub fn theme_warnings(name: String, dark: bool) -> Result<Vec<String>, String> {
     core()?.appearance().warnings(&name, variant_of(dark)).map_err(err)
+}
+
+// ---- training view (Ymir's training status and rollouts, read only) ----
+
+#[derive(Debug, Clone)]
+pub struct TrainingRunView {
+    pub id: String,
+    pub status: String,
+    pub base: String,
+    pub adapter: Option<String>,
+    pub dataset: String,
+    pub dataset_license: String,
+    pub rows_used: u64,
+    pub epochs: u32,
+    pub final_loss: Option<f64>,
+    pub started_ms: i64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TrainingJobView {
+    pub id: String,
+    pub state: String,
+    pub base: String,
+    pub adapter: String,
+    pub holder: Option<String>,
+    pub attempts: u32,
+    pub checkpoint_epoch: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NodeTrainingView {
+    pub node: ModelNodeView,
+    pub status: String,
+    pub detail: Option<String>,
+    pub remote: bool,
+    pub runs: Vec<TrainingRunView>,
+    pub jobs: Vec<TrainingJobView>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RolloutVersionView {
+    pub version: u32,
+    pub model: String,
+    pub percent: f64,
+    /// `live`, `canary` or `standby`.
+    pub stage: String,
+    pub trained_on: Option<String>,
+    pub trained_run: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RolloutView {
+    pub node: ModelNodeView,
+    pub name: String,
+    pub versions: Vec<RolloutVersionView>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TrainingOverviewView {
+    pub nodes: Vec<NodeTrainingView>,
+    pub rollouts: Vec<RolloutView>,
+}
+
+/// The training view: every other device's runs and jobs (Ymir 0.16.0) and the inference nodes'
+/// rollouts with each version's share and stage. A read.
+pub async fn training_overview() -> Result<TrainingOverviewView, String> {
+    use bragi_core::models::training::Stage;
+    let o = core()?.training_overview().await.map_err(err)?;
+    Ok(TrainingOverviewView {
+        nodes: o
+            .nodes
+            .iter()
+            .map(|n| {
+                let (status, detail) = status_parts(&n.status);
+                NodeTrainingView {
+                    node: node_view(&n.node),
+                    status,
+                    detail,
+                    remote: n.remote,
+                    runs: n
+                        .runs
+                        .iter()
+                        .map(|r| TrainingRunView {
+                            id: r.id.clone(),
+                            status: r.status.clone(),
+                            base: r.base.clone(),
+                            adapter: r.adapter.clone(),
+                            dataset: r.dataset.clone(),
+                            dataset_license: r.dataset_license.clone(),
+                            rows_used: r.rows_used as u64,
+                            epochs: r.epochs,
+                            final_loss: r.final_loss,
+                            started_ms: r.started_ms,
+                            error: r.error.clone(),
+                        })
+                        .collect(),
+                    jobs: n
+                        .jobs
+                        .iter()
+                        .map(|j| TrainingJobView {
+                            id: j.id.clone(),
+                            state: j.state.clone(),
+                            base: j.base.clone(),
+                            adapter: j.adapter.clone(),
+                            holder: j.holder.clone(),
+                            attempts: j.attempts,
+                            checkpoint_epoch: j.checkpoint_epoch,
+                        })
+                        .collect(),
+                }
+            })
+            .collect(),
+        rollouts: o
+            .rollouts
+            .iter()
+            .map(|r| RolloutView {
+                node: node_view(&r.node),
+                name: r.name.clone(),
+                versions: r
+                    .versions
+                    .iter()
+                    .map(|v| RolloutVersionView {
+                        version: v.version,
+                        model: v.model.clone(),
+                        percent: v.percent,
+                        stage: match v.stage {
+                            Stage::Live => "live",
+                            Stage::Canary => "canary",
+                            Stage::Standby => "standby",
+                        }
+                        .into(),
+                        trained_on: v.trained_by.as_ref().map(|t| t.0.clone()),
+                        trained_run: v.trained_by.as_ref().map(|t| t.1.clone()),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
+
+// ---- push wake-ups (B4) ------------------------------------------------------------------
+
+/// This device's wake settings and state: `push` (on by default: other linked devices can wake
+/// this one), `relay_wake` (opt-in: a wake connection to the home relay; on Android the app
+/// runs a foreground service while it is on), whether that connection is up, the last wake.
+#[derive(Debug, Clone)]
+pub struct WakeView {
+    pub push: bool,
+    pub relay_wake: bool,
+    pub relay_connected: bool,
+    pub last_wake_ms: Option<i64>,
+    pub refused: u64,
+}
+
+/// One of the user's other devices that shared a wake card.
+#[derive(Debug, Clone)]
+pub struct WakeableView {
+    pub peer_id: String,
+    pub label: String,
+    pub through_relay: bool,
+}
+
+fn wake_view(s: &bragi_core::wake::WakeStatus) -> WakeView {
+    WakeView {
+        push: s.settings.push,
+        relay_wake: s.settings.relay_wake,
+        relay_connected: s.relay_connected,
+        last_wake_ms: s.last_wake_ms,
+        refused: s.refused,
+    }
+}
+
+#[frb(sync)]
+pub fn wake_status() -> Result<WakeView, String> {
+    Ok(wake_view(&core()?.wake_status()))
+}
+
+/// Saves the wake settings. Push off withdraws this device's card and forgets its handle.
+#[frb(sync)]
+pub fn set_wake_settings(push: bool, relay_wake: bool) -> Result<WakeView, String> {
+    let c = core()?;
+    c.set_wake_settings(bragi_core::wake::WakeSettings { push, relay_wake }).map_err(err)?;
+    Ok(wake_view(&c.wake_status()))
+}
+
+/// What the settings say before relay wake is turned on (the battery cost).
+#[frb(sync)]
+pub fn relay_wake_cost() -> String {
+    bragi_core::wake::RELAY_WAKE_COST.to_string()
+}
+
+#[frb(sync)]
+pub fn wakeable_devices() -> Result<Vec<WakeableView>, String> {
+    Ok(core()?.wakeable_devices().into_iter().map(|d| WakeableView { peer_id: d.peer_id, label: d.label, through_relay: d.through_relay }).collect())
+}
+
+/// Wakes another linked device through its relay so it syncs: `delivered`, `held`, `offline`
+/// or `too_many`.
+pub async fn wake_device(peer_id: String) -> Result<String, String> {
+    let d = core()?.wake_device(&peer_id, weirdnet_push::Reason::MessageWaiting).await.map_err(err)?;
+    use weirdnet_push::relaywake::Delivery;
+    Ok(match d {
+        Delivery::Delivered => "delivered",
+        Delivery::Held => "held",
+        Delivery::Offline => "offline",
+        Delivery::TooMany => "too_many",
+    }
+    .to_string())
 }

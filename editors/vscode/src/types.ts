@@ -56,6 +56,10 @@ export type ChatEvent =
   | { type: 'retry'; attempt: number; message: string }
   | { type: 'done'; finish_reason?: string }
   | { type: 'error'; kind: string; message: string; partial?: string }
+  /** Agent mode: answer with `POST /v1/agent/approve`; `always` when "always allow" means something (an outside MCP server's tool). */
+  | { type: 'approval'; ask: number; tool: string; tier: string; site?: string | null; summary: string; always?: boolean }
+  | { type: 'tool'; call_id: string; tool: string; state: 'started' | 'done' | 'failed' }
+  | { type: 'notice'; text: string }
   | { type: string; [k: string]: unknown };
 
 export class BragiError extends Error {
@@ -76,4 +80,27 @@ export interface TargetOption {
   target: BragiTarget;
   /** The pool's models (endpoints carry theirs in the target). */
   models: string[];
+}
+
+/** A clip on disk sent with a chat turn; `bragi serve` samples it for the model's limits. */
+export interface VideoAttach {
+  path: string;
+  max_frames?: number;
+  max_edge?: number;
+  mode?: 'uniform' | 'scene' | 'hybrid';
+  start_ms?: number;
+  end_ms?: number;
+}
+
+/** A model's video limits (`POST /v1/video/limits`), each as `key=value` text. */
+export interface VideoLimits {
+  model: string;
+  reported: string;
+  user: string;
+  effective: string;
+  ready: boolean;
+  chip: string;
+  keys: { key: string; about: string }[];
+  /** After a set: the values that would have loosened a reported limit, so were ignored. */
+  ignored?: string[];
 }

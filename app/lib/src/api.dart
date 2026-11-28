@@ -3,9 +3,27 @@
 import 'dart:typed_data';
 
 import 'rust/api/bragi.dart' as rust;
+import 'rust/api/on_device.dart' as rod;
+import 'rust/api/video.dart' as rv;
 
+export 'rust/api/on_device.dart' show OnDeviceModelView, OnDeviceView;
+
+export 'rust/api/video.dart'
+    show
+        VideoFrameIn,
+        VideoFramePlanView,
+        VideoFrameView,
+        VideoInfoView,
+        VideoLimitsView,
+        VideoProbeView;
 export 'rust/api/bragi.dart'
     show
+        NodeTrainingView,
+        RolloutVersionView,
+        RolloutView,
+        TrainingJobView,
+        TrainingOverviewView,
+        TrainingRunView,
         AttachmentView,
         ChatEventView,
         ChatStarted,
@@ -38,8 +56,15 @@ export 'rust/api/bragi.dart'
         QuantFitView,
         StoredModelView,
         PairView,
+        PendingUploadView,
+        UploadCopyView,
+        UploadPreviewView,
+        UploadSpecView,
+        UploadedResultView,
         StateView,
-        SummaryView;
+        SummaryView,
+        WakeView,
+        WakeableView;
 
 abstract class BragiApi {
   Stream<rust.StateView> watchState();
@@ -71,6 +96,47 @@ abstract class BragiApi {
     List<rust.AttachmentView> files,
   );
   rust.AttachmentView attachBytes(String name, List<int> bytes);
+
+  // Video (LF-43, V3): the core plans the frames, a phone's platform decoder makes them, the core
+  // attaches them; a computer reads the clip with ffmpeg through the core.
+  Future<rv.VideoFramePlanView> videoFramePlan(
+    String name,
+    rv.VideoProbeView probe,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  );
+  Future<rust.AttachmentView> attachVideoFrames(
+    String name,
+    String? path,
+    rv.VideoProbeView probe,
+    List<rv.VideoFrameIn> frames,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  );
+  Future<rust.AttachmentView> attachVideoFile(
+    String path,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  );
+  String? videoFileUnavailable();
+  // Copying clips into their messages for linked devices (`video.store_clip`).
+  bool videoStoreClip();
+  bool setVideoStoreClip(bool on);
+  int videoStoredClipMaxMib();
+  rv.VideoInfoView videoInfo(String name, String json);
+  rv.VideoInfoView? videoAttachment(String conversation, String file);
+  Future<rv.VideoLimitsView> videoLimits(
+    String? model,
+    rust.TargetView? target,
+  );
+  Future<rv.VideoLimitsView> setVideoLimits(
+    String? model,
+    String limits,
+    rust.TargetView? target,
+  );
   bool approve(String requestId, int ask, String choice);
   Future<rust.ChatStarted> continueAnswer(String conversation, String? model);
   Stream<rust.ChatEventView> followChat(String requestId);
@@ -143,6 +209,19 @@ abstract class BragiApi {
   Future<void> removePool(String id);
   bool sidebarCollapsed();
   void setSidebarCollapsed(bool collapsed);
+  // Push wake-ups (B4).
+  rust.WakeView wakeStatus();
+  rust.WakeView setWakeSettings(bool push, bool relayWake);
+  String relayWakeCost();
+  // The optional on-device model (B4): off by default; a model downloads only with consent.
+  rod.OnDeviceView onDeviceStatus();
+  rod.OnDeviceView setOnDevice(bool enabled);
+  List<rod.OnDeviceModelView> onDeviceModels();
+  rod.OnDeviceView chooseOnDeviceModel(String id);
+  List<String> onDeviceConsent(String id);
+  rod.OnDeviceView downloadOnDeviceModel(String id, bool consent);
+  bool cancelOnDeviceDownload();
+  rod.OnDeviceView removeOnDeviceModel(String id);
   Future<List<rust.TargetView>> targets();
   Future<rust.ChatStarted> sendTo(
     String? conversation,
@@ -163,6 +242,9 @@ abstract class BragiApi {
   // Models on the user's Ymir pool (LF-30).
   Future<List<rust.NodeModelsView>> modelsOverview();
 
+  /// The training view: runs and jobs per node (Ymir 0.16.0) and the inference nodes' rollouts.
+  Future<rust.TrainingOverviewView> trainingOverview();
+
   /// Starts a Hub search with a fit per node; stream it with [followModels].
   Future<String> modelsSearch(String query);
 
@@ -175,6 +257,28 @@ abstract class BragiApi {
   );
   Stream<rust.ModelsEventView> followModels(String runId);
   Future<BigInt> modelsRemove(String peer, String id, bool confirmed);
+
+  // Uploads of a model file from this device to a model node (LF-30 upload).
+  /// The inference nodes (peer ids) an upload's rollout can go to.
+  List<String> modelsInferenceNodes();
+
+  /// The share presets for a rollout, in percent.
+  List<int> uploadPercentPresets();
+
+  /// Reads and hashes a file on this device: what it is, before anything is sent.
+  Future<rust.UploadPreviewView> modelsInspectUpload(String path);
+
+  /// Starts an upload; stream it with [followModels] (`progress`, then `uploaded`, or `failed`).
+  Future<String> modelsUpload(rust.UploadSpecView spec);
+
+  /// The same upload as a `ymirctl` command for a computer that holds the file at [file].
+  Future<String> uploadCommand(
+    rust.UploadSpecView spec,
+    String file,
+    List<rust.ModelNodeView> labels,
+  );
+  Future<List<rust.PendingUploadView>> modelsPendingUploads();
+  Future<void> modelsForgetUpload(String path, String peer);
 }
 
 class RustBragiApi implements BragiApi {
@@ -239,6 +343,75 @@ class RustBragiApi implements BragiApi {
   rust.AttachmentView attachBytes(String name, List<int> bytes) =>
       rust.attachBytes(name: name, bytes: bytes);
   @override
+  Future<rv.VideoFramePlanView> videoFramePlan(
+    String name,
+    rv.VideoProbeView probe,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  ) => rv.videoFramePlan(
+    name: name,
+    probe: probe,
+    model: model,
+    target: target,
+    history: history,
+  );
+  @override
+  Future<rust.AttachmentView> attachVideoFrames(
+    String name,
+    String? path,
+    rv.VideoProbeView probe,
+    List<rv.VideoFrameIn> frames,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  ) => rv.attachVideoFrames(
+    name: name,
+    path: path,
+    probe: probe,
+    frames: frames,
+    model: model,
+    target: target,
+    history: history,
+  );
+  @override
+  Future<rust.AttachmentView> attachVideoFile(
+    String path,
+    String? model,
+    rust.TargetView? target,
+    List<String> history,
+  ) => rv.attachVideoFile(
+    path: path,
+    model: model,
+    target: target,
+    history: history,
+  );
+  @override
+  String? videoFileUnavailable() => rv.videoFileUnavailable();
+  @override
+  bool videoStoreClip() => rv.videoStoreClip();
+  @override
+  bool setVideoStoreClip(bool on) => rv.setVideoStoreClip(enabled: on);
+  @override
+  int videoStoredClipMaxMib() => rv.videoStoredClipMaxMib();
+  @override
+  rv.VideoInfoView videoInfo(String name, String json) =>
+      rv.videoInfo(name: name, json: json);
+  @override
+  rv.VideoInfoView? videoAttachment(String conversation, String file) =>
+      rv.videoAttachment(conversation: conversation, file: file);
+  @override
+  Future<rv.VideoLimitsView> videoLimits(
+    String? model,
+    rust.TargetView? target,
+  ) => rv.videoLimits(model: model, target: target);
+  @override
+  Future<rv.VideoLimitsView> setVideoLimits(
+    String? model,
+    String limits,
+    rust.TargetView? target,
+  ) => rv.setVideoLimits(model: model, limits: limits, target: target);
+  @override
   bool approve(String requestId, int ask, String choice) =>
       rust.approve(requestId: requestId, ask: BigInt.from(ask), choice: choice);
   @override
@@ -275,7 +448,8 @@ class RustBragiApi implements BragiApi {
   Future<rust.DeletedView> deleteConversations(List<String> ids) =>
       rust.deleteConversations(ids: ids);
   @override
-  Future<void> setTraining(String id, bool on) => rust.setTraining(id: id, marked: on);
+  Future<void> setTraining(String id, bool on) =>
+      rust.setTraining(id: id, marked: on);
   @override
   Future<void> undoDelete(String undo) => rust.undoDelete(undo: undo);
   @override
@@ -391,6 +565,30 @@ class RustBragiApi implements BragiApi {
   void setSidebarCollapsed(bool collapsed) =>
       rust.setSidebarCollapsed(collapsed: collapsed);
   @override
+  rust.WakeView wakeStatus() => rust.wakeStatus();
+  @override
+  rust.WakeView setWakeSettings(bool push, bool relayWake) =>
+      rust.setWakeSettings(push: push, relayWake: relayWake);
+  @override
+  String relayWakeCost() => rust.relayWakeCost();
+  @override
+  rod.OnDeviceView onDeviceStatus() => rod.onDeviceStatus();
+  @override
+  rod.OnDeviceView setOnDevice(bool enabled) => rod.setOnDevice(enabled: enabled);
+  @override
+  List<rod.OnDeviceModelView> onDeviceModels() => rod.onDeviceModels();
+  @override
+  rod.OnDeviceView chooseOnDeviceModel(String id) => rod.chooseOnDeviceModel(id: id);
+  @override
+  List<String> onDeviceConsent(String id) => rod.onDeviceConsent(id: id);
+  @override
+  rod.OnDeviceView downloadOnDeviceModel(String id, bool consent) =>
+      rod.downloadOnDeviceModel(id: id, consent: consent);
+  @override
+  bool cancelOnDeviceDownload() => rod.cancelOnDeviceDownload();
+  @override
+  rod.OnDeviceView removeOnDeviceModel(String id) => rod.removeOnDeviceModel(id: id);
+  @override
   Future<List<rust.TargetView>> targets() => rust.targets();
   @override
   Future<rust.ChatStarted> sendTo(
@@ -432,6 +630,9 @@ class RustBragiApi implements BragiApi {
   @override
   Future<List<rust.NodeModelsView>> modelsOverview() => rust.modelsOverview();
   @override
+  Future<rust.TrainingOverviewView> trainingOverview() =>
+      rust.trainingOverview();
+  @override
   Future<String> modelsSearch(String query) async =>
       rust.modelsSearch(query: query);
   @override
@@ -448,4 +649,33 @@ class RustBragiApi implements BragiApi {
   @override
   Future<BigInt> modelsRemove(String peer, String id, bool confirmed) =>
       rust.modelsRemove(peer: peer, id: id, confirmed: confirmed);
+
+  @override
+  List<String> modelsInferenceNodes() => rust.modelsInferenceNodes();
+
+  @override
+  List<int> uploadPercentPresets() => rust.uploadPercentPresets().toList();
+
+  @override
+  Future<rust.UploadPreviewView> modelsInspectUpload(String path) =>
+      rust.modelsInspectUpload(path: path);
+
+  @override
+  Future<String> modelsUpload(rust.UploadSpecView spec) async =>
+      rust.modelsUpload(spec: spec);
+
+  @override
+  Future<String> uploadCommand(
+    rust.UploadSpecView spec,
+    String file,
+    List<rust.ModelNodeView> labels,
+  ) async => rust.uploadCommand(spec: spec, file: file, labels: labels);
+
+  @override
+  Future<List<rust.PendingUploadView>> modelsPendingUploads() async =>
+      rust.modelsPendingUploads();
+
+  @override
+  Future<void> modelsForgetUpload(String path, String peer) async =>
+      rust.modelsForgetUpload(path: path, peer: peer);
 }

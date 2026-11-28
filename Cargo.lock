@@ -897,6 +897,8 @@ dependencies = [
  "cexpr",
  "clang-sys",
  "itertools 0.13.0",
+ "log",
+ "prettyplease",
  "proc-macro2",
  "quote",
  "regex",
@@ -1085,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-bridge"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
  "bragi-core",
  "flutter_rust_bridge",
@@ -1093,11 +1095,12 @@ dependencies = [
  "tokio",
  "tracing",
  "weirdnet-net",
+ "weirdnet-push",
 ]
 
 [[package]]
 name = "bragi-core"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1111,6 +1114,7 @@ dependencies = [
  "ignore",
  "keyring",
  "libc",
+ "llama-cpp-2",
  "pulldown-cmark",
  "reqwest 0.12.28",
  "serde",
@@ -1127,6 +1131,7 @@ dependencies = [
  "weirdnet-mcp",
  "weirdnet-model",
  "weirdnet-net",
+ "weirdnet-push",
  "weirdnet-sync",
  "weirdnet-themes",
  "zeroize",
@@ -1134,8 +1139,9 @@ dependencies = [
 
 [[package]]
 name = "bragi-desktop"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
+ "base64 0.21.7",
  "bragi-core",
  "bragi-mcp",
  "bragi-serve",
@@ -1153,7 +1159,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-mcp"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1170,10 +1176,11 @@ dependencies = [
 
 [[package]]
 name = "bragi-serve"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.21.7",
  "bragi-core",
  "futures",
  "getrandom 0.3.4",
@@ -1188,7 +1195,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-tui"
-version = "0.6.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.21.7",
  "bragi-core",
@@ -2089,7 +2096,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -2626,6 +2633,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "find_cuda_helper"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9f9e65c593dd01ac77daad909ea4ad17f0d6d1776193fc8ea766356177abdad"
+dependencies = [
+ "glob",
+]
+
+[[package]]
 name = "finl_unicode"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2855,6 +2871,16 @@ dependencies = [
  "cc",
  "libc",
  "pkg-config",
+]
+
+[[package]]
+name = "fs4"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e72ed92b67c146290f88e9c89d60ca163ea417a446f61ffd7b72df3e7f1dfd5"
+dependencies = [
+ "rustix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5179,6 +5205,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4744e383959f0db86ede514b809b1c53251889093803c05267acc7d4e7030d70"
 
 [[package]]
+name = "llama-cpp-2"
+version = "0.1.161"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e5249e590eab4a5015ba35cf078a4548b941e841ef8024310c3a10b2edb7179"
+dependencies = [
+ "enumflags2",
+ "llama-cpp-sys-2",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-core",
+]
+
+[[package]]
+name = "llama-cpp-sys-2"
+version = "0.1.161"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9bea77fde41bbc15a278891cd5edd2ba07c5260d162614b41080ba1f100b39b"
+dependencies = [
+ "bindgen",
+ "cc",
+ "cmake",
+ "find_cuda_helper",
+ "glob",
+ "walkdir",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6845,6 +6898,16 @@ name = "presser"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
+
+[[package]]
+name = "prettyplease"
+version = "0.2.37"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
+dependencies = [
+ "proc-macro2",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "proc-macro-crate"
@@ -8833,7 +8896,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -9334,6 +9397,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+ "valuable",
 ]
 
 [[package]]
@@ -9640,6 +9704,12 @@ dependencies = [
  "num-traits",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "version_check"
@@ -9974,11 +10044,12 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "weirdnet-agent"
-version = "0.5.0"
+version = "0.5.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95f0920cbb8119f1eba0aea20e23b278f5d97a3469c1d0fce21a095b556c13aa"
+checksum = "13c8dbc31882825f067841d4818bf40579b3177733cff9e57788d40e91d86577"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "cbor4ii",
  "futures",
  "serde",
@@ -9992,9 +10063,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-backends"
-version = "0.3.0"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d66a7a3d58beac4b0b6bf471e67a0692843b5c1052fec9daec5467edc1d5206"
+checksum = "110a836bfc668aeb769eb4e0e6507bea5bcbbd44b2def216fdd7bb3f402c1f78"
 dependencies = [
  "async-trait",
  "axum",
@@ -10061,9 +10132,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-mcp"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e76a01d11ec5feffa37cb305bfd45a3c1637df4cb8a04989fc257eb5da9b727"
+checksum = "54d31ef31c3cefcb09ed4a7bc00b39eccdd96d4208d77d20a0533fb94687f322"
 dependencies = [
  "async-trait",
  "axum",
@@ -10077,11 +10148,13 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-model"
-version = "0.5.1"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca6fae6824c09cb00cd8540e94beb9bc4d1fc27938749e31aa69e302ec0efbfd"
+checksum = "42b843a8e21a5f89cd596bc72c9af4c923b1cbe2e7b32424999177e231f9605e"
 dependencies = [
  "dirs",
+ "fs4",
+ "llama-cpp-2",
  "minijinja",
  "minijinja-contrib",
  "serde",
@@ -10094,9 +10167,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-net"
-version = "0.8.2"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75a48adc55905fdd8343424eaf56fcf74ddbd0933e447c940a7a982d4af4586f"
+checksum = "8f35282781ea979ba5588ddd283566198b08beb9a124cde84aebdb549efcbf05"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -10122,10 +10195,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "weirdnet-sync"
-version = "0.7.1"
+name = "weirdnet-push"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef64f9f02036cb50ad2984a5df77e556b5abce9448863b4b4ff77d833beac9a4"
+checksum = "96f335b3941fc348172a266a5ad5f210c8fbf590863f70ce58a856b4c43fa8a3"
+dependencies = [
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "futures-util",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.21",
+ "weirdnet-keys",
+ "zeroize",
+]
+
+[[package]]
+name = "weirdnet-sync"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6919d89ebe595683d01cb92b8e401ab402768aa08cbed4393bc33c27fd2bd55"
 dependencies = [
  "blake3",
  "cbor4ii",

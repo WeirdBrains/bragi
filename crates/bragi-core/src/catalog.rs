@@ -38,14 +38,41 @@ pub struct ModelInfo {
     /// Whether some node's copy of it reads audio.
     #[serde(default)]
     pub audio: bool,
+    /// Whether some node's copy of it reads video itself (catalog/1 `inputs.video`, weirdnet-agent
+    /// 0.5.10): a clip that fits its limits may go whole (Native video V4).
+    #[serde(default)]
+    pub video: bool,
     /// For a Ymir rollout (training plan P4b): its pinnable versions (`support@2`, `support@3`),
     /// folded under the name so the picker shows one row. Asking for the name lets the pool pick
     /// a version per conversation; a version id pins it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<ModelInfo>,
+    /// Where it came from (`hub`, `upload`, `train`), as the first node that knows says
+    /// (catalog/1 from Ymir nodes on weirdnet-agent 0.5.4). `None` from older nodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// Its license (an SPDX id, or `unknown`), when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    /// Media and request limits (images, image cost and edge, audio, request bytes): the
+    /// strictest across the nodes serving it, each absent when no node reports it (Ymir on
+    /// weirdnet-agent 0.5.7). What video frames are sized from ([`crate::video`]).
+    #[serde(default, skip_serializing_if = "weirdnet_agent::MediaLimits::is_unknown")]
+    pub limits: weirdnet_agent::MediaLimits,
 }
 
 impl ModelInfo {
+    /// The tag the model lists show for a model the user sent or trained (`upload, MIT`,
+    /// `train`); Hub models, the usual case, and models of unknown origin have none, as on the
+    /// Models screen.
+    pub fn origin_tag(&self) -> Option<String> {
+        let o = self.origin.as_deref().filter(|o| matches!(*o, "upload" | "train"))?;
+        Some(match &self.license {
+            Some(l) => format!("{o}, {l}"),
+            None => o.to_string(),
+        })
+    }
+
     /// Whether it reads what `needed` asks for (text always).
     pub fn takes(&self, needed: Modalities) -> bool {
         Modalities::new(self.vision, self.audio).covers(needed)
@@ -93,7 +120,11 @@ fn info(m: &CatalogModel) -> ModelInfo {
         standin: None,
         vision: m.inputs.vision,
         audio: m.inputs.audio,
+        video: m.inputs.video,
         versions: Vec::new(),
+        origin: m.origin.clone(),
+        license: m.license.clone(),
+        limits: m.limits,
     }
 }
 
@@ -148,10 +179,15 @@ impl CatalogView {
                             (Some(a), Some(b)) => Some(a.min(b)),
                             (a, b) => a.or(b),
                         };
+                        i.limits = i.limits.tightest(m.limits);
                         i.vision |= m.inputs.vision;
                         i.audio |= m.inputs.audio;
+                        i.video |= m.inputs.video;
                         if i.standin.is_none() {
                             i.standin = m.standin.clone();
+                        }
+                        if i.origin.is_none() && i.license.is_none() {
+                            (i.origin, i.license) = (m.origin.clone(), m.license.clone());
                         }
                     }
                 }
@@ -204,6 +240,11 @@ impl CatalogView {
         }
     }
 
+    /// The media limits for `model` (the strictest its nodes report); unknown when none do.
+    pub fn limits_for(&self, model: &str) -> weirdnet_agent::MediaLimits {
+        self.model(model).map(|m| m.limits).unwrap_or_default()
+    }
+
     /// The context window a request to `model` must fit (the smallest its nodes list), if known.
     pub fn context_for(&self, model: &str) -> Option<u32> {
         self.model(model).and_then(|m| m.min_context.or(m.context))
@@ -232,6 +273,28 @@ mod tests {
         assert_eq!(v.context_for("other"), None);
         let v = CatalogView::merge(&[("c".into(), at(None))]);
         assert_eq!(v.context_for("inkling-2-mini"), None);
+    }
+
+    #[test]
+    fn the_catalog_says_where_a_model_came_from() {
+        use weirdnet_agent::remote::catalog::{ORIGIN_HUB, ORIGIN_TRAIN, ORIGIN_UPLOAD};
+        let m = |id: &str| CatalogModel::new(id, Purpose::Chat, ModelState::Warm);
+        // a is an older node (no origin); b knows.
+        let a = Catalog::new(1, vec![m("tuned"), m("qwen")]);
+        let b = Catalog::new(
+            1,
+            vec![m("tuned").with_origin(ORIGIN_UPLOAD).with_license("MIT"), m("qwen").with_origin(ORIGIN_HUB), m("mine").with_origin(ORIGIN_TRAIN)],
+        );
+        let v = CatalogView::merge(&[("a".into(), a), ("b".into(), b)]);
+        let tag = |id: &str| v.model(id).unwrap().origin_tag();
+        assert_eq!(tag("tuned").as_deref(), Some("upload, MIT"));
+        assert_eq!(tag("mine").as_deref(), Some("train"));
+        assert_eq!(v.model("qwen").unwrap().origin.as_deref(), Some("hub"));
+        assert_eq!(tag("qwen"), None, "Hub models are the usual case and carry no tag");
+        // Older views (no fields) still read, and an unknown origin has no tag.
+        let old: ModelInfo =
+            serde_json::from_value(serde_json::json!({"id": "x", "status": "warm", "replicas": 1, "tokens_per_sec": null, "context": null})).unwrap();
+        assert_eq!((old.origin_tag(), old.license), (None, None));
     }
 
     #[test]

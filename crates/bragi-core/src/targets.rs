@@ -198,6 +198,9 @@ impl Core {
             let label = if model.is_empty() { e.name.clone() } else { format!("{} · {model}", e.name) };
             v.push(TargetOption { target: Target::Endpoint { id: e.id, model }, label });
         }
+        if let Some(m) = self.on_device_ready() {
+            v.push(TargetOption { target: Target::Device { model: m.id }, label: format!("{} · {}", crate::on_device::LABEL, m.label) });
+        }
         v
     }
 
@@ -209,6 +212,10 @@ impl Core {
                 Some(e) if model.is_empty() => e.name,
                 Some(e) => format!("{} · {model}", e.name),
                 None => "Endpoint missing".into(),
+            },
+            Some(Target::Device { model }) => match self.on_device_models().into_iter().find(|m| &m.id == model) {
+                Some(m) => format!("{} · {}", crate::on_device::LABEL, m.label),
+                None => crate::on_device::LABEL.into(),
             },
         }
     }
@@ -277,6 +284,7 @@ impl Core {
             Target::Endpoint { id, .. } if self.inner.endpoints.get(id).is_none() => {
                 Err(CoreError::new(ErrorKind::NotFound, "that endpoint isn't in Settings any more"))
             }
+            Target::Device { model } => self.check_on_device(model).map(|_| ()),
             _ => Ok(()),
         }
     }
@@ -321,6 +329,7 @@ impl Core {
                     self.send_endpoints(conversation, prompt, attachments, vec![ep], m)?
                 }
             }
+            Target::Device { model } => self.send_device(conversation, prompt, attachments, self.check_on_device(model)?)?,
         };
         // Bind new sessions, and sessions the caller moved, to where they went. A pool session that
         // fell back to an endpoint stays a pool session.
@@ -356,9 +365,13 @@ impl Core {
                     Ok((net, model)) => {
                         let req = weirdnet_agent::remote::infer::v2::Request::messages(messages.clone()).with_model(model);
                         let fallback = (!fallbacks.is_empty()).then_some(messages);
-                        return Ok(self.run(net, String::new(), req, String::new(), String::new(), fallback));
+                        return Ok(self.run(net, String::new(), req, String::new(), String::new(), fallback, Default::default()));
                     }
                     Err(e) if matches!(e.kind, ErrorKind::NotPaired | ErrorKind::Unavailable) && !fallbacks.is_empty() => (fallbacks, None),
+                    Err(e) if matches!(e.kind, ErrorKind::NotPaired | ErrorKind::Unavailable) => match self.on_device_ready() {
+                        Some(spec) => return Ok(self.start_device(String::new(), spec, messages)),
+                        None => return Err(e),
+                    },
                     Err(e) => return Err(e),
                 }
             }
@@ -367,6 +380,7 @@ impl Core {
                     self.inner.endpoints.get(&id).ok_or_else(|| CoreError::new(ErrorKind::NotFound, "that endpoint isn't in Settings any more"))?;
                 (vec![ep], Some(m).filter(|m| !m.is_empty()).or(model))
             }
+            Target::Device { model } => return Ok(self.start_device(String::new(), self.check_on_device(&model)?, messages)),
         };
         let request_id = random_id("r");
         let cancel = CancelToken::new();
@@ -374,7 +388,7 @@ impl Core {
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid) = (self.clone(), request_id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, String::new()).await;
+            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, String::new(), Default::default()).await;
         });
         Ok(ChatHandle { request_id, conversation_id: String::new(), events })
     }
@@ -394,15 +408,58 @@ impl Core {
         let ready = self.net().and_then(|net| self.pick_model(model.clone(), needed).map(|m| (net, m)));
         match ready {
             Ok((net, model)) => {
+                let whole = crate::video_core::sends_whole(&attachments).then(|| attachments.clone());
                 let (id, messages) = self.begin_turn(conversation, prompt, &model, attachments)?;
-                let req = weirdnet_agent::remote::infer::v2::Request::messages(messages.clone()).with_model(model);
-                Ok(self.run(net, id, req, String::new(), String::new(), (!fallbacks.is_empty()).then_some(messages)))
+                let (messages, video) = match &whole {
+                    Some(a) => self.whole_video(&id, prompt, a, messages),
+                    None => (messages, Default::default()),
+                };
+                // Fallback endpoints get the frames: what they read was never checked.
+                let fallback = (!fallbacks.is_empty()).then(|| video.frames.clone().unwrap_or_else(|| messages.clone()));
+                let req = weirdnet_agent::remote::infer::v2::Request::messages(messages).with_model(model);
+                Ok(self.run(net, id, req, String::new(), String::new(), fallback, video))
             }
             Err(e) if matches!(e.kind, ErrorKind::NotPaired | ErrorKind::Unavailable) && !fallbacks.is_empty() => {
                 self.send_endpoints(conversation, prompt, attachments, fallbacks, None)
             }
+            // No node and no endpoint: the on-device model answers when it is on and downloaded.
+            Err(e) if matches!(e.kind, ErrorKind::NotPaired | ErrorKind::Unavailable) && needed == weirdnet_agent::Modalities::TEXT => {
+                match self.on_device_ready() {
+                    Some(spec) => self.send_device(conversation, prompt, attachments, spec),
+                    None => Err(e),
+                }
+            }
             Err(e) => Err(e),
         }
+    }
+
+    /// Starts a turn answered by the on-device model (text only).
+    fn send_device(
+        &self,
+        conversation: Option<&str>,
+        prompt: &str,
+        attachments: Vec<Attachment>,
+        spec: weirdnet_model::ModelSpec,
+    ) -> Result<ChatHandle> {
+        if crate::attach::needs(&attachments) != weirdnet_agent::Modalities::TEXT {
+            return Err(CoreError::new(ErrorKind::BadRequest, "the on-device model reads text only; send pictures, sound and video to a node"));
+        }
+        let (id, messages) = self.begin_turn(conversation, prompt, &spec.label, attachments)?;
+        Ok(self.start_device(id, spec, messages))
+    }
+
+    /// Runs `messages` on the on-device model; the answer is saved in `conversation` (nowhere
+    /// when empty).
+    fn start_device(&self, conversation: String, spec: weirdnet_model::ModelSpec, messages: Vec<Message>) -> ChatHandle {
+        let request_id = random_id("r");
+        let cancel = CancelToken::new();
+        lock(&self.inner.requests).insert(request_id.clone(), cancel.clone());
+        let (out, events) = mpsc::unbounded_channel();
+        let (core, rid, conv) = (self.clone(), request_id.clone(), conversation.clone());
+        self.inner.handle.spawn(async move {
+            core.answer_on_device(&conv, &rid, spec, messages, &cancel, &out).await;
+        });
+        ChatHandle { request_id, conversation_id: conversation, events }
     }
 
     /// Starts a turn answered by the first of `endpoints` that works.
@@ -416,20 +473,27 @@ impl Core {
     ) -> Result<ChatHandle> {
         let first = endpoints.first().ok_or_else(|| CoreError::new(ErrorKind::Unavailable, "no endpoint to send to"))?;
         let label = model.clone().or_else(|| first.model.clone()).unwrap_or_default();
+        let whole = crate::video_core::sends_whole(&attachments).then(|| attachments.clone());
         let (id, messages) = self.begin_turn(conversation, prompt, &label, attachments)?;
+        let (messages, video) = match &whole {
+            Some(a) => self.whole_video(&id, prompt, a, messages),
+            None => (messages, Default::default()),
+        };
         let request_id = random_id("r");
         let cancel = CancelToken::new();
         lock(&self.inner.requests).insert(request_id.clone(), cancel.clone());
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid, conv) = (self.clone(), request_id.clone(), id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, String::new()).await;
+            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, String::new(), video).await;
         });
         Ok(ChatHandle { request_id, conversation_id: id, events })
     }
 
     /// Tries `endpoints` in order until one streams; saves the answer, ends the request and sends
-    /// the last event. Used for an endpoint target and as the pool's fallback.
+    /// the last event. Used for an endpoint target and as the pool's fallback. `video`: when
+    /// `messages` carry a whole clip, the frames to send instead if an endpoint turns it down
+    /// (Native video V4: a 400 that says send frames, or a 413), and a note to show first.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn answer_from_endpoints(
         &self,
@@ -441,7 +505,13 @@ impl Core {
         cancel: &CancelToken,
         out: &mpsc::UnboundedSender<ChatEvent>,
         shown: String,
+        video: crate::video_core::VideoSend,
     ) {
+        let mut messages = messages;
+        let mut frames = video.frames.clone();
+        if let Some(note) = &video.note {
+            let _ = out.send(ChatEvent::Retry { attempt: 0, message: note.clone() });
+        }
         let mut last: Option<CoreError> = None;
         let mut won: Option<(Endpoint, String, Streamed, openai::Finished)> = None;
         let mut partial: Option<Streamed> = None;
@@ -467,12 +537,28 @@ impl Core {
                     }
                 },
             };
-            let (tx, rx) = mpsc::unbounded_channel::<PoolEvent>();
-            let _ = tx.send(PoolEvent::Accepted { node: ep.name.clone(), model: chosen.clone(), resume: false });
-            let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, 0));
-            let r = openai::chat_stream(&t, &chosen, &messages, &tx, cancel).await;
-            drop(tx);
-            let streamed = co.await.unwrap_or_default();
+            let (r, streamed) = loop {
+                let (tx, rx) = mpsc::unbounded_channel::<PoolEvent>();
+                let _ = tx.send(PoolEvent::Accepted { node: ep.name.clone(), model: chosen.clone(), resume: false });
+                let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, 0));
+                let r = openai::chat_stream(&t, &chosen, &messages, &tx, cancel).await;
+                drop(tx);
+                let streamed = co.await.unwrap_or_default();
+                // A whole clip turned down before any text: the frames go instead, here and to
+                // any endpoint after this one, and the message says so.
+                if let Err(e) = &r
+                    && streamed.text.is_empty()
+                    && e.kind != ErrorKind::Cancelled
+                    && crate::video::whole_refused(e)
+                    && let Some(f) = frames.take()
+                {
+                    let _ = out.send(ChatEvent::Retry { attempt: 1, message: video.retry_message(e) });
+                    self.sent_as_frames(conversation);
+                    messages = f;
+                    continue;
+                }
+                break (r, streamed);
+            };
             match r {
                 Ok(f) => {
                     won = Some((ep, chosen, streamed, f));

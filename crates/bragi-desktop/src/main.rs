@@ -18,6 +18,8 @@ mod text_input;
 #[cfg(feature = "gui")]
 mod theme;
 #[cfg(feature = "gui")]
+mod video;
+#[cfg(feature = "gui")]
 mod view;
 
 use std::process::ExitCode;

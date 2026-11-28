@@ -45,6 +45,9 @@ pub struct NodeSpec {
     pub memory: u64,
     /// A model that isn't warm here is answered by a warm one, flagged (else it just answers).
     pub standins: bool,
+    /// Disk space uploads must leave free here (0: none), so a demo node can refuse with
+    /// `no-space`.
+    pub keep_free: u64,
 }
 
 impl NodeSpec {
@@ -61,6 +64,7 @@ impl NodeSpec {
             embedding: true,
             memory: 24_000_000_000,
             standins: true,
+            keep_free: 0,
         }
     }
 
@@ -72,6 +76,8 @@ impl NodeSpec {
             embedding: false,
             memory: 11_000_000_000,
             standins: true,
+            // More than its disk has free: uploads here are refused with no-space.
+            keep_free: crate::demo_models::KEEP_MORE_THAN_FREE,
         }
     }
 }
@@ -80,6 +86,8 @@ impl NodeSpec {
 #[derive(Default)]
 pub struct Faults {
     refuse: AtomicU32,
+    /// Requests with a whole clip refused with weirdnet-agent's frames hint (Native video V4).
+    refuse_video: AtomicU32,
     die_after: Mutex<Option<usize>>,
     /// (model, prompt) pairs answered before: the pool's exact-match answer cache.
     seen: Mutex<HashSet<(String, String)>>,
@@ -89,6 +97,17 @@ impl Faults {
     /// The next `n` requests are refused before any text (as if the node were gone).
     pub fn refuse_next(&self, n: u32) {
         self.refuse.store(n, Ordering::SeqCst);
+    }
+
+    /// The next `n` requests that carry a whole clip are refused before any text with the
+    /// frames hint ([`weirdnet_agent::remote::catalog::VIDEO_FALLBACK`]), as a node whose engine
+    /// can't take the clip would.
+    pub fn refuse_video_next(&self, n: u32) {
+        self.refuse_video.store(n, Ordering::SeqCst);
+    }
+
+    fn take_video_refusal(&self) -> bool {
+        self.refuse_video.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
     }
 
     /// The next answer's node dies after `words` words; another node must finish it.
@@ -283,6 +302,8 @@ struct FakeBackend {
 trait Parts {
     /// How many images and how many sounds the request's messages carry.
     fn messages_parts(&self) -> (usize, usize);
+    /// The whole clips (`video_url` parts) it carries: MIME type and decoded size.
+    fn videos(&self) -> Vec<(String, u64)>;
 }
 
 impl Parts for Request {
@@ -291,6 +312,20 @@ impl Parts for Request {
         let images = parts.iter().filter(|p| matches!(p, weirdnet_agent::ContentPart::ImageUrl { .. })).count();
         let sounds = parts.iter().filter(|p| matches!(p, weirdnet_agent::ContentPart::InputAudio { .. })).count();
         (images, sounds)
+    }
+
+    fn videos(&self) -> Vec<(String, u64)> {
+        self.inline_messages()
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|m| m.content.parts())
+            .filter_map(|p| match p {
+                weirdnet_agent::ContentPart::VideoUrl { video_url } => {
+                    Some((video_url.mime_type().unwrap_or_default().to_string(), video_url.data_len().unwrap_or(0)))
+                }
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -316,6 +351,16 @@ impl InferBackend for FakeBackend {
         let seen = request.messages_parts();
         if seen.0 + seen.1 > 0 {
             text = format!("I can see {} image(s) and {} sound(s). {text}", seen.0, seen.1);
+        }
+        // A whole clip (Native video V4): WARM_MODEL reads video, like Qwen-VL class models.
+        let videos = request.videos();
+        if let Some((mime, bytes)) = videos.first() {
+            if self.faults.take_video_refusal() {
+                return Err(RemoteError::BadRequest {
+                    message: format!("`{}` can't take this clip; {}", self.model, weirdnet_agent::remote::catalog::VIDEO_FALLBACK),
+                });
+            }
+            text = format!("I can see the whole clip ({mime}, {bytes} bytes). {text}");
         }
         let reasoning = reasoning_for(&prompt);
         let inline = prompt.starts_with(THINK_INLINE_PROMPT);
@@ -509,6 +554,8 @@ pub struct DemoNode {
     server: Mutex<Option<Server>>,
     /// Accepts task/1 streams (agent mode); the published `Server` doesn't serve them.
     tasks: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// The `/ymir/uploads/1` and `/ymir/rollouts/1` stand-ins.
+    uploads: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// The other nodes of the cloud demo, which share this one's identity.
     siblings: Mutex<Vec<Arc<DemoNode>>>,
     /// Serves models/1 to the user's linked devices: the same `RosterAuth` a Ymir node uses.
@@ -564,7 +611,7 @@ impl DemoNode {
             .map(|(id, state)| {
                 let warm = *state == ModelState::Warm;
                 let m = CatalogModel::new(id.clone(), Purpose::Chat, *state).with_context(32768);
-                let m = if id == WARM_MODEL { m.with_inputs(weirdnet_agent::Modalities::new(true, true)) } else { m };
+                let m = if id == WARM_MODEL { m.with_inputs(weirdnet_agent::Modalities::new(true, true).with_video(true)) } else { m };
                 if warm { m.with_replicas(1).with_speed(if id == BIG_MODEL { 22.0 } else { 48.0 }) } else { m.with_speed(14.0) }
             })
             .collect();
@@ -590,15 +637,52 @@ impl DemoNode {
                 });
             }
         });
-        let (spec_memory, auth_models) = (spec.memory, auth.clone());
+        let (spec_memory, spec_keep_free, auth_models, auth_uploads, auth_rollouts, auth_train) =
+            (spec.memory, spec.keep_free, auth.clone(), auth.clone(), auth.clone(), auth.clone());
+        let train_label = spec.label.clone();
         let host: Arc<dyn InferHost> = Arc::new(FakeHost { auth, delay, spec, faults: faults.clone() });
         let server = Server::start(&node, Serving { infer: Some((host, Admission::with_queue(2, 8))), catalog: Some(feed.clone()), announce: true })
             .map_err(other)?;
         // Model management, as a Ymir model node serves it: owner-only through the roster.
         let models_dir = dir.join("models");
         std::fs::create_dir_all(&models_dir).map_err(other)?;
-        let service = crate::demo_models::service(&models_dir, &hub_url(), spec_memory, auth_models);
-        let models = weirdnet_backends::models::ModelsServer::start(&node, service).map_err(other)?;
+        let service = crate::demo_models::service_keeping(&models_dir, &hub_url(), spec_memory, auth_models, spec_keep_free);
+        let models = weirdnet_backends::models::ModelsServer::start(&node, service.clone()).map_err(other)?;
+        // Ymir's `/ymir/uploads/1` after an upload, as a stand-in (see `models::ymir_uploads`).
+        let mut uploads_in = node.accept_streams(crate::models::ymir_uploads::UPLOADS_PROTOCOL, stream_limits()).map_err(other)?;
+        let uploads = tokio::spawn(async move {
+            while let Some(stream) = uploads_in.next().await {
+                if auth_uploads.authorize(&Caller::new(stream.peer().to_string())).is_err() {
+                    continue;
+                }
+                let svc = service.clone();
+                tokio::spawn(async move { crate::models::ymir_uploads::serve_stand_in(channel(stream), &svc).await });
+            }
+        });
+        // Ymir's `/ymir/rollouts/1`, as a stand-in (see `models::ymir_rollouts`): rollouts kept in memory.
+        let mut rollouts_in = node.accept_streams(crate::models::ymir_rollouts::ROLLOUTS_PROTOCOL, stream_limits()).map_err(other)?;
+        let rollouts = tokio::spawn(async move {
+            let state: Arc<std::sync::Mutex<Vec<crate::models::ymir_rollouts::Rollout>>> = Arc::default();
+            while let Some(stream) = rollouts_in.next().await {
+                if auth_rollouts.authorize(&Caller::new(stream.peer().to_string())).is_err() {
+                    continue;
+                }
+                let state = state.clone();
+                tokio::spawn(async move { crate::models::ymir_rollouts::serve_stand_in(channel(stream), &state).await });
+            }
+        });
+        // Ymir's `/ymir/train-status/1`, as a stand-in (see `models::ymir_train`): one finished run.
+        let mut train_in = node.accept_streams(crate::models::ymir_train::TRAIN_STATUS_PROTOCOL, stream_limits()).map_err(other)?;
+        let train = tokio::spawn(async move {
+            let status = demo_training(&train_label);
+            while let Some(stream) = train_in.next().await {
+                if auth_train.authorize(&Caller::new(stream.peer().to_string())).is_err() {
+                    continue;
+                }
+                let status = status.clone();
+                tokio::spawn(async move { crate::models::ymir_train::serve_stand_in(channel(stream), &status).await });
+            }
+        });
         Ok(Self {
             identity,
             node,
@@ -606,6 +690,7 @@ impl DemoNode {
             faults,
             server: Mutex::new(Some(server)),
             tasks: Mutex::new(Some(tasks)),
+            uploads: Mutex::new(vec![uploads, rollouts, train]),
             siblings: Mutex::default(),
             models: Mutex::new(Some(models)),
         })
@@ -616,6 +701,9 @@ impl DemoNode {
         lock(&self.server).take();
         lock(&self.models).take();
         if let Some(t) = lock(&self.tasks).take() {
+            t.abort();
+        }
+        for t in lock(&self.uploads).drain(..) {
             t.abort();
         }
         self.node.halt();
@@ -641,7 +729,7 @@ impl DemoNode {
     pub fn app_config(&self, dir: &Path, label: &str) -> Config {
         let mut peers = vec![self.address()];
         peers.extend(self.siblings().iter().map(|s| s.address()));
-        Config { dir: dir.to_path_buf(), label: label.into(), transport: Transport::Memory, peers }
+        Config { dir: dir.to_path_buf(), label: label.into(), transport: Transport::Memory, peers, wake_relay: None }
     }
 
     /// Links the device showing `link`, as the user's existing device would once both screens
@@ -829,4 +917,33 @@ pub fn hub_url() -> String {
 /// The demo Hub's URL when a demo node started it, else `None` (a real Hub is used).
 pub fn hub_override() -> Option<String> {
     HUB.get().cloned()
+}
+
+/// What a demo node says it has trained: one finished run of an adapter for its warm model.
+fn demo_training(label: &str) -> crate::models::ymir_train::TrainStatus {
+    use crate::models::ymir_train::{RunSummary, TrainStatus};
+    TrainStatus {
+        node: label.to_string(),
+        remote: true,
+        runs: vec![RunSummary {
+            id: "20261125-120000-0a1b".into(),
+            status: "done".into(),
+            base: WARM_MODEL.into(),
+            adapter: Some(format!("{WARM_MODEL}+demo")),
+            adapter_revision: Some("sha256:0011223344556677".into()),
+            dataset: "demo.dataset.jsonl".into(),
+            dataset_license: "CC0-1.0".into(),
+            teacher: None,
+            rows_used: 4,
+            epochs: 2,
+            steps: 8,
+            final_loss: Some(0.42),
+            started_ms: 1_764_072_000_000,
+            ended_ms: Some(1_764_072_060_000),
+            error: None,
+            checkpoints: 2,
+            resumed: false,
+        }],
+        jobs: Vec::new(),
+    }
 }

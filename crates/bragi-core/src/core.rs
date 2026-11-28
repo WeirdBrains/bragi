@@ -111,11 +111,14 @@ pub struct Config {
     /// Devices to dial directly: `/ip4/…/tcp/…/p2p/PEER` (or `/memory/…/p2p/PEER`). Dialing
     /// grants nothing; the roster decides.
     pub peers: Vec<String>,
+    /// The home relay of the relay wake path (`/…/p2p/RELAY`, B4). `None`: the WeirdBrains
+    /// relay on the real network, none on the memory transport.
+    pub wake_relay: Option<String>,
 }
 
 impl Config {
     pub fn new(dir: impl Into<PathBuf>, label: impl Into<String>) -> Self {
-        Self { dir: dir.into(), label: label.into(), transport: Transport::Internet, peers: Vec::new() }
+        Self { dir: dir.into(), label: label.into(), transport: Transport::Internet, peers: Vec::new(), wake_relay: None }
     }
 }
 
@@ -160,6 +163,12 @@ pub struct AppState {
     /// The active Ymir pool, when any is saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pool: Option<crate::pools::PoolRef>,
+    /// Push wake-ups on this device (B4).
+    #[serde(default)]
+    pub wake: crate::wake::WakeStatus,
+    /// The optional on-device model (B4).
+    #[serde(default)]
+    pub on_device: crate::on_device::OnDeviceStatus,
 }
 
 /// The last node address added with [`Core::add_node`]: looked for, found, or not found in
@@ -285,6 +294,8 @@ pub(crate) struct Inner {
     /// The link in progress came from a Ymir server's code ([`is_server_link`]).
     pub(crate) pairing_server: std::sync::atomic::AtomicBool,
     pub(crate) requests: Mutex<HashMap<String, CancelToken>>,
+    /// Serialises edits of the pending uploads file.
+    pub(crate) uploads_file: Mutex<()>,
     /// Approval cards waiting for an answer, by request id (agent mode).
     pub(crate) cards: Mutex<HashMap<String, Arc<crate::agent::Cards>>>,
     /// The node search's generation (a newer search or a dismissal ends the older one) and limit.
@@ -299,6 +310,14 @@ pub(crate) struct Inner {
     pub(crate) sessions: crate::sessions::Sessions,
     /// Saved Ymir pools and which one is active.
     pub(crate) pools: crate::pools::Pools,
+    /// This device's wake key, handle and settings (B4), per pool like the identity.
+    pub(crate) wakes: Arc<crate::wake::Wakes>,
+    /// Bumped when the wake settings change (the relay wake connection restarts).
+    pub(crate) wake_gen: watch::Sender<u64>,
+    /// The relay wake connection is up.
+    pub(crate) wake_up: Arc<std::sync::atomic::AtomicBool>,
+    /// The optional on-device model: its engine, loaded model and download (B4).
+    pub(crate) on_device: crate::on_device::OnDevice,
 }
 
 /// The client core. Cheap to clone; every clone is the same core.
@@ -416,6 +435,8 @@ impl Core {
             merge_peers(&mut known, load_peers(&pool_dir));
         }
         let peers = Arc::new(Mutex::new(known));
+        let wakes = Arc::new(crate::wake::Wakes::open(&pool_dir).map_err(|e| CoreError::new(ErrorKind::Storage, e.to_string()))?);
+        state.send_modify(|s| s.wake = wakes.status(false));
         let core = Core {
             inner: Arc::new(Inner {
                 cfg,
@@ -428,6 +449,7 @@ impl Core {
                 pairing: Mutex::new(None),
                 pairing_server: std::sync::atomic::AtomicBool::new(false),
                 requests: Mutex::new(HashMap::new()),
+                uploads_file: Mutex::new(()),
                 cards: Mutex::new(HashMap::new()),
                 search: Mutex::new((0, NODE_SEARCH_LIMIT)),
                 reactions: tokio::sync::broadcast::channel(64).0,
@@ -435,10 +457,26 @@ impl Core {
                 mcp: crate::mcp_servers::McpServers::open(&dir),
                 sessions: crate::sessions::Sessions::open(&pool_dir),
                 pools,
+                wakes,
+                wake_gen: watch::channel(0).0,
+                wake_up: Arc::default(),
+                on_device: crate::on_device::OnDevice::new(),
             }),
             _runtime: runtime,
         };
         core.publish_pool();
+        core.publish_on_device();
+        // Copies of stored clips not played for a month, or over the cache's size, go (off the
+        // caller's thread: it only reads one folder).
+        let cache = core.clip_cache();
+        std::thread::spawn(move || {
+            crate::video_play::prune_clip_cache(
+                &cache,
+                std::time::SystemTime::now(),
+                crate::video_play::CLIP_CACHE_MAX_AGE,
+                crate::video_play::CLIP_CACHE_MAX_BYTES,
+            )
+        });
         if Identity::exists(&core.identity_dir()) {
             let c = core.clone();
             core.inner.handle.spawn(async move {
@@ -517,12 +555,33 @@ impl Core {
         }
         let (net_for_loop, hist, state, peers) = (identity.clone(), self.inner.history.clone(), self.inner.state.clone(), self.inner.peers.clone());
         let node_for_loop = node.clone();
+        let (wakes, relay) = (self.inner.wakes.clone(), self.wake_relay());
+        let (wakes_for_loop, relay_for_loop) = (wakes.clone(), relay.clone());
+        let on_wake: Arc<dyn Fn() + Send + Sync> = {
+            let (identity, node, peers, hist, state) = (identity.clone(), node.clone(), peers.clone(), hist.clone(), state.clone());
+            Arc::new(move || {
+                tokio::spawn(sync_pass(identity.clone(), node.clone(), peers.clone(), hist.clone(), state.clone()));
+            })
+        };
         tasks.push(tokio::spawn(async move {
             loop {
                 sync_pass(net_for_loop.clone(), node_for_loop.clone(), peers.clone(), hist.clone(), state.clone()).await;
+                // This device's wake card (B4): written once the key chain allows, kept current.
+                let (id, w, r) = (net_for_loop.clone(), wakes_for_loop.clone(), relay_for_loop.clone());
+                let _ = tokio::task::spawn_blocking(move || crate::wake_core::publish_card(&id, &w, r.as_deref())).await;
                 tokio::time::sleep(SYNC_EVERY).await;
             }
         }));
+        // The relay wake connection, while relay wake is on.
+        tasks.push(tokio::spawn(crate::wake_core::relay_loop(
+            node.clone(),
+            wakes,
+            relay,
+            self.inner.wake_up.clone(),
+            self.inner.state.clone(),
+            self.inner.wake_gen.subscribe(),
+            on_wake,
+        )));
         let (user, device) = (identity.user_id(), identity.our_cert().label);
         *lock(&self.inner.net) = Some(Arc::new(Net { identity, node, nodes, dialer, opts, tasks }));
         if let Some(id) = self.inner.pools.active_id() {
@@ -926,11 +985,14 @@ impl Core {
         let messages = agent_messages(&c.messages);
         self.inner.history.save(&c)?;
         // The partial answer is the last message: `continuing` moves it into the prefix.
-        Ok(self.run(net, c.id, Request::messages(messages).with_model(model).continuing(), shown, shown_reasoning, None))
+        Ok(self.run(net, c.id, Request::messages(messages).with_model(model).continuing(), shown, shown_reasoning, None, Default::default()))
     }
 
     /// Streams `req` into the last message of `conversation`. `shown` and `shown_reasoning` are
     /// what that message already holds (a continued answer); the new text and reasoning follow them.
+    /// `video`: when `req` carries a whole clip, the frames to send instead if the pool turns it
+    /// down (Native video V4), and a note to show first.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run(
         &self,
         net: Arc<Net>,
@@ -939,6 +1001,7 @@ impl Core {
         shown: String,
         shown_reasoning: String,
         fallback: Option<Vec<Message>>,
+        video: crate::video_core::VideoSend,
     ) -> ChatHandle {
         let request_id = random_id("r");
         let cancel = CancelToken::new();
@@ -947,7 +1010,25 @@ impl Core {
         let (core, rid, conv) = (self.clone(), request_id.clone(), conversation.clone());
         self.inner.handle.spawn(async move {
             let order = |model: &str| core.nodes_for(model);
-            let (result, streamed) = stream(&net, &order, req, &out, &cancel, &shown, shown_reasoning.chars().count() as u64).await;
+            if let Some(note) = &video.note {
+                let _ = out.send(ChatEvent::Retry { attempt: 0, message: note.clone() });
+            }
+            let wanted = req.model.clone();
+            let (mut result, mut streamed) = stream(&net, &order, req, &out, &cancel, &shown, shown_reasoning.chars().count() as u64).await;
+            // A whole clip the pool turned down (no node's copy reads video, or it is too large):
+            // the frames go instead, once, and the message says so.
+            if let (Err(i), Some(frames)) = (&result, &video.frames) {
+                let e = CoreError::from(&i.error);
+                if !i.streamed() && streamed.text.is_empty() && crate::video::whole_refused(&e) {
+                    let _ = out.send(ChatEvent::Retry { attempt: 1, message: video.retry_message(&e) });
+                    core.sent_as_frames(&conv);
+                    let mut again = Request::messages(frames.clone());
+                    if let Some(m) = wanted {
+                        again = again.with_model(m);
+                    }
+                    (result, streamed) = stream(&net, &order, again, &out, &cancel, &shown, shown_reasoning.chars().count() as u64).await;
+                }
+            }
             // The pool couldn't start the answer: an enabled fallback endpoint takes over.
             if let (Err(i), Some(messages)) = (&result, fallback) {
                 let e = CoreError::from(&i.error);
@@ -957,7 +1038,7 @@ impl Core {
                         attempt: 1,
                         message: format!("The pool couldn't answer ({}); trying a fallback endpoint", e.message),
                     });
-                    core.answer_from_endpoints(&conv, &rid, fallbacks, None, messages, &cancel, &out, shown).await;
+                    core.answer_from_endpoints(&conv, &rid, fallbacks, None, messages, &cancel, &out, shown, Default::default()).await;
                     return;
                 }
             }
@@ -1141,7 +1222,10 @@ impl Core {
     /// after the next sync pass, and from this device's store now. [`Core::undo_delete`] takes it
     /// back for [`UNDO_MS`](crate::history::UNDO_MS).
     pub fn delete_conversations(&self, ids: &[String]) -> Result<Deleted> {
+        let clips: Vec<String> =
+            ids.iter().filter_map(|id| self.inner.history.load(id).ok()).flat_map(|c| crate::video_play::clip_files(&c.messages)).collect();
         let d = self.inner.history.delete_conversations(ids)?;
+        crate::video_play::remove_clip_files(&self.clip_cache(), &clips);
         self.after_delete(&d);
         Ok(d)
     }
@@ -1159,7 +1243,11 @@ impl Core {
         if busy && c.messages.iter().any(|m| ids.contains(&m.id) && m.state == MessageState::Streaming) {
             return Err(CoreError::new(ErrorKind::BadRequest, "stop the answer before deleting it"));
         }
+        let clips = crate::video_play::clip_files(c.messages.iter().filter(|m| ids.contains(&m.id)));
         let d = self.inner.history.delete_messages(conversation, &ids)?;
+        // The written copies of their clips go too (undo brings the clips back in the messages,
+        // and a copy is written again when one is played).
+        crate::video_play::remove_clip_files(&self.clip_cache(), &clips);
         self.after_delete(&d);
         Ok(d)
     }
@@ -1174,6 +1262,8 @@ impl Core {
     /// Deletes all history, on every linked device, with no undo. Returns how many conversations.
     pub fn clear_history(&self) -> Result<usize> {
         let n = self.inner.history.clear()?;
+        // Every written clip copy: the ones of other pools are written again when played.
+        crate::video_play::prune_clip_cache(&self.clip_cache(), std::time::SystemTime::now(), std::time::Duration::ZERO, 0);
         self.inner.state.send_modify(|_| {});
         Ok(n)
     }

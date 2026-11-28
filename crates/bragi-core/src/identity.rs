@@ -10,7 +10,7 @@
 //! context store in B4), so a pass carries the roster and the key chain only.
 //!
 //! Generic: this is the same identity store Ymir keeps (`ymir-core::membership`). The pull itself
-//! (snapshot, pull, merge back) is `weirdnet_sync::pull_from_shared`; the store around it still
+//! (snapshot, pull every type in one session, merge back) is `weirdnet_sync::pull_types_shared`; the store around it still
 //! belongs in `weirdnet-sync`, noted for the Weirdnet lead.
 
 use std::io::Write;
@@ -62,7 +62,13 @@ pub struct Identity {
     dir: PathBuf,
     node_key: Keypair,
     state: Arc<Mutex<SyncState>>,
+    /// When each device's wake cards were last pulled (B4). A pull costs a sync session of its
+    /// own, and cards rarely change, so they come in every [`WAKE_PULL_EVERY`], not every pass.
+    wake_pulled: Mutex<std::collections::HashMap<String, std::time::Instant>>,
 }
+
+/// How often a sync pass pulls a device's wake cards.
+pub const WAKE_PULL_EVERY: std::time::Duration = std::time::Duration::from_secs(120);
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -158,6 +164,18 @@ fn ensure_dir(dir: &Path) -> Result<()> {
 }
 
 impl Identity {
+    fn wake_pull_due(&self, peer: &str) -> bool {
+        self.wake_pulled.lock().map(|m| m.get(peer).is_none_or(|t| t.elapsed() >= WAKE_PULL_EVERY)).unwrap_or(true)
+    }
+
+    /// The next sync pass pulls every device's wake cards (after this device's wake settings
+    /// change, say).
+    pub fn refresh_wake_cards(&self) {
+        if let Ok(mut m) = self.wake_pulled.lock() {
+            m.clear();
+        }
+    }
+
     /// Whether `dir` holds an identity.
     pub fn exists(dir: &Path) -> bool {
         dir.join("seed").is_file() && dir.join("node.key").is_file()
@@ -238,12 +256,14 @@ impl Identity {
             keys,
             auto_first_rotation: true,
             records: Default::default(),
+            voter: None,
         };
         st.configure(CONTEXT_TYPE, RecordOptions { sealed: true, ..Default::default() }).map_err(|e| anyhow!("context records: {e}"))?;
+        st.configure(crate::wake::WAKE_TYPE, RecordOptions { sealed: true, ..Default::default() }).map_err(|e| anyhow!("wake records: {e}"))?;
         load_log(dir, &mut st);
         st.publish_device_key(now_ms()).map_err(|e| anyhow!("device key: {e}"))?;
         st.refresh_keys();
-        Ok(Self { dir: dir.to_path_buf(), node_key, state: Arc::new(Mutex::new(st)) })
+        Ok(Self { dir: dir.to_path_buf(), node_key, state: Arc::new(Mutex::new(st)), wake_pulled: Mutex::default() })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, SyncState> {
@@ -454,6 +474,31 @@ impl Identity {
         b.to_bytes().map_err(|e| anyhow!("the sync bundle: {e}"))
     }
 
+    /// Moves conversation records to the key the devices that share them now can open
+    /// (`weirdnet_sync` 0.8.4 `reseal_stale`): once a server is linked cert-only with
+    /// [`CONTEXT_TYPE`] in its grant, records written before the link move from the epoch key
+    /// to the type-scoped key it holds; once no such server is left they move back, so
+    /// devices on older Bragi releases read them again. Run it after a sync pass (the new
+    /// entry is a later write of the same value). A service device, or one with no key chain
+    /// yet, has nothing to do. Returns how many records moved; saves when any did.
+    pub fn reseal_context(&self) -> Result<usize> {
+        let n = {
+            let mut st = self.lock();
+            if st.is_service() {
+                return Ok(0);
+            }
+            match st.reseal_stale(now_ms() as u64, CONTEXT_TYPE) {
+                Ok(ids) => ids.len(),
+                Err(weirdnet_sync::SyncError::Refused(m)) if m == "no-epoch-key" => 0,
+                Err(e) => bail!("{e}"),
+            }
+        };
+        if n > 0 {
+            self.save()?;
+        }
+        Ok(n)
+    }
+
     /// Whether `peer`'s signed grant makes it a service device (a server linked without the seed).
     pub fn is_service(&self, peer: &str) -> bool {
         self.lock().roster.is_service(peer)
@@ -488,21 +533,51 @@ impl Identity {
         let me = node.peer_id().to_string();
         let peers: Vec<NodeCert> = self.lock().roster.active().filter(|c| c.peer_id != me).cloned().collect();
         let mut reached = 0;
+        let mut context_ok = true;
         for cert in peers {
             let Ok(peer) = PeerId::from_str(&cert.peer_id) else { continue };
             let a = addrs(&cert);
-            // Pulls into a snapshot and merges it back, so our handler can answer a peer pulling
-            // from us at the same moment.
-            let out = weirdnet_sync::pull_from_shared(&self.state, node, peer, &a, SYNC_TYPE);
-            match &out.error {
-                None => reached += 1,
-                Some(e) => tracing::debug!(peer = %cert.peer_id, applied = out.applied, "sync pass: {e}"),
+            // One session for every type (weirdnet-sync 0.8.5 `pull_types_shared`: one Hello and
+            // roster catch-up), pulled into a snapshot and merged back, so our handler can answer a
+            // peer pulling from us at the same moment. Wake cards only between the user's full
+            // devices (no server is granted them).
+            let wake = !self.is_service(&cert.peer_id) && self.wake_pull_due(&cert.peer_id);
+            let mut types = vec![SYNC_TYPE, CONTEXT_TYPE];
+            if wake {
+                types.push(crate::wake::WAKE_TYPE);
             }
-            if out.error.is_none() {
-                let out = weirdnet_sync::pull_from_shared(&self.state, node, peer, &a, CONTEXT_TYPE);
-                if let Some(e) = &out.error {
-                    tracing::debug!(peer = %cert.peer_id, applied = out.applied, "context pass: {e}");
+            let outs = weirdnet_sync::pull_types_shared(&self.state, node, peer, &a, &types);
+            let error = |t: &str| outs.types.iter().find(|(n, _)| n == t).and_then(|(_, o)| o.error.as_ref());
+            let applied = |t: &str| outs.types.iter().find(|(n, _)| n == t).map_or(0, |(_, o)| o.applied);
+            match error(SYNC_TYPE) {
+                None => reached += 1,
+                Some(e) => {
+                    context_ok = false;
+                    tracing::debug!(peer = %cert.peer_id, applied = applied(SYNC_TYPE), "sync pass: {e}");
+                    continue;
                 }
+            }
+            if let Some(e) = error(CONTEXT_TYPE) {
+                context_ok = false;
+                tracing::debug!(peer = %cert.peer_id, applied = applied(CONTEXT_TYPE), "context pass: {e}");
+            }
+            if wake {
+                match error(crate::wake::WAKE_TYPE) {
+                    None => {
+                        if let Ok(mut m) = self.wake_pulled.lock() {
+                            m.insert(cert.peer_id.clone(), std::time::Instant::now());
+                        }
+                    }
+                    Some(e) => tracing::debug!(peer = %cert.peer_id, applied = applied(crate::wake::WAKE_TYPE), "wake pass: {e}"),
+                }
+            }
+        }
+        // Only after a pass that reached every device, so the re-sealed copy is the latest.
+        if context_ok {
+            match self.reseal_context() {
+                Ok(0) => {}
+                Ok(n) => tracing::info!("re-sealed {n} conversation records for the devices that share them now"),
+                Err(e) => tracing::warn!("re-sealing conversations: {e}"),
             }
         }
         if let Err(e) = self.save() {
@@ -515,6 +590,7 @@ impl Identity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use weirdnet_sync::CallerCheck;
 
     #[test]
@@ -573,5 +649,49 @@ mod tests {
         let reopened = Identity::open(&a_dir).unwrap().unwrap();
         assert_eq!(reopened.roster().check_caller(&WEIRDNET, &reopened.user_key(), &b_peer, None), CallerCheck::Revoked);
         assert!(reopened.revoke(&a_peer).is_err());
+    }
+
+    /// A conversation written before an inference server was linked cert-only stays on the
+    /// epoch key, which the server never holds, until `reseal_context` moves it; one written
+    /// after the link is readable there at once. Revoking the server moves them back.
+    #[test]
+    fn conversations_from_before_a_server_link_are_resealed_for_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = Identity::create(&tmp.path().join("a"), "box-a").unwrap();
+        a.write_record(CONTEXT_TYPE, "c1/meta", b"before the link").unwrap();
+        assert_eq!(a.reseal_context().unwrap(), 0, "nothing to move without a server");
+
+        let s_key = Keypair::generate_ed25519();
+        let s_peer = s_key.public().to_peer_id().to_string();
+        let user = user_from_seed(&a.seed().unwrap().0).unwrap();
+        let s_cert = Roster::self_certify(&WEIRDNET, &user, &s_peer, "ymir", now_ms()).unwrap();
+        let types = vec!["ymir.pool".to_string(), CONTEXT_TYPE.to_string()];
+        let bundle = a.service_bundle(&s_peer, &["ymir.inference".to_string()], &types).unwrap();
+        a.approve(s_cert.clone()).unwrap();
+        let bundle = weirdnet_sync::LinkBundle::from_bytes(&bundle).unwrap();
+        let mut svc = SyncState::new_service(a.user_key(), s_cert, &s_key, vec![CONTEXT_TYPE.to_string()], &bundle).unwrap();
+        svc.configure(CONTEXT_TYPE, RecordOptions { sealed: true, ..Default::default() }).unwrap();
+        a.write_record(CONTEXT_TYPE, "c2/meta", b"after the link").unwrap();
+
+        let opens = |svc: &mut SyncState, rid: &str| {
+            svc.log = a.lock().log.clone();
+            let e = svc.latest_entries(CONTEXT_TYPE).into_iter().find(|e| e.record_id == rid).cloned().unwrap();
+            matches!(svc.read(&e), Ok(RecordValue::Ready(_)))
+        };
+        assert!(opens(&mut svc, "c2/meta"), "written after the link: readable on the server");
+        assert!(!opens(&mut svc, "c1/meta"), "written before the link: still on the epoch key");
+
+        assert_eq!(a.reseal_context().unwrap(), 1);
+        assert!(opens(&mut svc, "c1/meta"), "re-sealed for the server");
+        assert_eq!(a.reseal_context().unwrap(), 0, "nothing left to move");
+        let recs: BTreeMap<String, Vec<u8>> = a.records(CONTEXT_TYPE).into_iter().collect();
+        assert_eq!(recs["c1/meta"], b"before the link");
+        assert_eq!(recs["c2/meta"], b"after the link");
+
+        // With the server revoked, both move back to the epoch key for older devices.
+        a.revoke(&s_peer).unwrap();
+        assert_eq!(a.reseal_context().unwrap(), 2);
+        let recs: BTreeMap<String, Vec<u8>> = a.records(CONTEXT_TYPE).into_iter().collect();
+        assert_eq!(recs.len(), 2);
     }
 }

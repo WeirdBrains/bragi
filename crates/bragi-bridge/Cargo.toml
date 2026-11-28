@@ -13,12 +13,17 @@ publish = false
 name = "bragi_bridge"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+# The optional on-device model's engine (llama.cpp, B4); see bragi-core.
+on-device = ["bragi-core/on-device"]
+
 [dependencies]
 bragi-core.workspace = true
 flutter_rust_bridge.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 weirdnet-net.workspace = true
+weirdnet-push.workspace = true
 
 # The Android JNI init (ndk-context for hickory-resolver) comes from weirdnet-net; see src/android.rs.
 

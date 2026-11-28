@@ -23,11 +23,11 @@ Bragi releases with the shared [Weird Brains](https://weirdbrains.com) release s
 
 | Platform | Files | Signing |
 | --- | --- | --- |
-| Linux x86_64, ARM64 | `tar.gz`, `zip`; `deb`, `rpm`, Arch `pkg.tar.zst` as `bragi` (desktop entry, icons) and `bragi-standalone` (binary only); TAUR `bragi-bin`; Nix flake (`bragi`, `bragi-standalone`) | none |
-| macOS (universal) | `Bragi.app` in a `zip` and a `dmg`; the bare binary in a `tar.gz` | ad-hoc only, not notarized |
-| Windows x86_64, ARM64 | standalone `exe` and `zip`; per-user `msi` and a `setup.exe` built with WiX 7 | none |
-| Android | one `apk` per ABI; an `aab` when the release key is set | release key from the `BRAGI_ANDROID_*` secrets, else the debug key (`*-debug-signed.apk`) |
-| iOS | unsigned `ipa` for AltStore, SideStore or Sideloadly | none (you sign it with your own Apple ID) |
+| Linux x86_64, ARM64 | `tar.gz`, `zip`; `deb`, `rpm`, Arch `pkg.tar.zst` as `bragi` (desktop entry, icons) and `bragi-standalone` (binary only); TAUR `bragi-bin`; Nix flake (`bragi`, `bragi-standalone`). Built with the on-device engine (`on-device`); the tarballs and zips bundle the LGPL ffmpeg | none |
+| macOS (universal) | `Bragi.app` in a `zip` and a `dmg`; the bare binary in a `tar.gz`; both bundle the LGPL ffmpeg (`Contents/Helpers`, beside `bragi`). Built with the on-device engine (`on-device`, llama.cpp with Metal) | ad-hoc only, not notarized |
+| Windows x86_64, ARM64 | standalone `exe` and `zip`; per-user `msi` and a `setup.exe` built with WiX 7; the zip and installers bundle the LGPL ffmpeg beside `bragi.exe`. Built with the on-device engine (`on-device`; llama.cpp with MSVC on x86_64, clang-cl on ARM64) | none |
+| Android | one `apk` per ABI; an `aab` when the release key is set. Built with the on-device engine (llama.cpp, static libc++) | release key from the `BRAGI_ANDROID_*` secrets, else the debug key (`*-debug-signed.apk`) |
+| iOS | unsigned `ipa` for AltStore, SideStore or Sideloadly. Built with the on-device engine (llama.cpp with Metal) | none (you sign it with your own Apple ID) |
 
 The BSDs are not built: the desktop shell uses GPUI, which does not build there yet, and the phone app is
 Flutter.
@@ -45,6 +45,10 @@ The workflow signs with a release key only when these repository secrets exist:
 `BRAGI_ANDROID_KEY_ALIAS` and `BRAGI_ANDROID_KEY_PASSWORD`. Without them the apks are signed with the
 runner's debug key, which changes between builds, so a new version has to be installed fresh rather than
 over an older one.
+
+## F-Droid
+
+[packaging/fdroid/org.weirdbrains.bragi.yml](../packaging/fdroid/org.weirdbrains.bragi.yml) is the recipe to submit to [fdroiddata](https://gitlab.com/fdroid/fdroiddata) as `metadata/org.weirdbrains.bragi.yml` (drop the comment header); the store text and icon are in [fastlane/metadata/android/en-US](../fastlane/metadata/android/en-US). It passes `fdroid lint` and `fdroid rewritemeta` (fdroidserver 2.4.6 with fdroiddata's `config/categories.yml`); it has not been through `fdroid build`. F-Droid builds swap [app/lib/src/scanner.dart](../app/lib/src/scanner.dart) for [scanner_none.dart](../app/lib/src/scanner_none.dart) and drop `mobile_scanner` from `pubspec.yaml`, because mobile_scanner reads QR codes with Google ML Kit, which is not free software; those builds pair with a desktop by typed code. Keep both files' API alike. One build per ABI: `--split-per-abi` adds 1000 (armeabi-v7a), 2000 (arm64-v8a) or 4000 (x86_64) to the pubspec build number, which `VercodeOperation` mirrors. Once fdroiddata has the recipe, `AutoUpdateMode: Version` with `UpdateCheckMode: Tags` picks up new tags by itself; add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for each ABI's code in a release that should show notes there. F-Droid signs its builds with its own key unless the builds are reproducible against ours.
 
 ## minisign
 

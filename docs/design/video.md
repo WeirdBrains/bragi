@@ -1,6 +1,41 @@
 # Video: attaching, understanding and playing clips in Bragi
 
-Status: design, post-v1, 2026-11-22 (LF-38). Nothing here is built, and none of it blocks v1. Ymir's side (the
+Status: design, post-v1, 2026-11-22 (LF-38). V1 started 2026-11-26 (LF-43, branch `feature/video-upload`): `bragi-core::video`
+(limits from the pool catalog's `MediaLimits` (weirdnet-agent 0.5.7) or an endpoint's `/v1/models` `weirdnet.*`, budget, planner,
+`FfmpegCli`, `FakeSource`, the per-model override that fills gaps and only tightens), `Media::Video`, `Core::attach_video`, and attach in the
+terminal app and the desktop. V2 slice 1 (branch `feature/video-v2-mcp-override`): sampling off the UI thread with the endpoint's limits when
+the chat goes to an endpoint, the limits chip and per-model override editor (`/video-limits` in the terminal app, Limits in the desktop composer),
+`bragi-mcp` `bragi_video_probe`, `bragi_video_frames` and `video` on `bragi_chat` (weirdnet-mcp 0.6.2). V2 slice 2 (branch `feature/video-v2-player`): the desktop's inline player (`bragi-core::video_play`
+decodes MJPEG frames from ffmpeg at up to 15 fps and 960 px, the picture follows the audio player's clock and drops late frames, a silent
+clock for clips without sound; Play/Pause, seek, Mute, the frames the model saw as a strip that plays from there) with a fallback to the system
+player when there is no ffmpeg, the clip isn't on this device, ffmpeg can't decode it or decoding falls 1.5 s behind for 3 s; the terminal
+app's `/frames` and `/play` (system player). The original clip is remembered by its path (`Sampled.clip`, with `keep_original`), not copied.
+V2 slice 3 (branch `feature/video-v2-vscode`): the VS Code extension attaches a clip (file dialog,
+Explorer menu, a drop on the chat panel) and `bragi serve` samples it (`video` on `/v1/code/chat`, a `video` event with the frames,
+`/v1/video/limits` and `/v1/video/limits/set` for the chip and the override); the chat webview plays it with `<video>` (only the played
+clips' folders are local resource roots; `media-src` limited to the webview), the frames strip seeks, and a missing clip, a format the
+webview won't try (mkv, avi) or a playback error shows why and **Open in system player**. V3 (branch `feature/video-v3-flutter`): the
+Flutter app attaches a clip (gallery or files) with a limits chip and sheet; on Android and iOS the core plans the frames
+(`video_frame_plan`, uniform, no sound) and the platform decodes them (`MediaMetadataRetriever` / `AVAssetImageGenerator` on the
+`org.weirdbrains.bragi/video` channel, JPEG) into `attach_video_frames` (`ProvidedSource`, so the plan and the attachment are the core's);
+a Flutter build on a computer reads clips with ffmpeg through the core. The chat card plays the clip inline with `video_player` (one
+clip at a time with the audio files; Play/Pause, seek, elapsed / total, Mute, the frames strip plays from there) and otherwise says why
+(not on this device, no player in this build, the platform can't play it) and offers the system player (`url_launcher`). The native
+decoders are built in the release apk and ipa but not yet run on a device. Video follow-ups (branch `feature/video-followups`, 2026-11-26): the LGPL
+ffmpeg recipe `scripts/build-ffmpeg.sh` (FFmpeg 9.0.2, pinned tarball and sha256, `--disable-gpl --disable-nonfree`, only the demuxers,
+decoders, parsers, filters and the MJPEG/WAV encoders Bragi runs; about 6 MiB each for ffmpeg and ffprobe), its notice and exact
+configure line in `THIRD_PARTY_NOTICES.md`, and the packaging wiring below (`Ffmpeg::locate` also looks in `Contents/Helpers` of the
+macOS app); the desktop player's **Fullscreen** (the picture and controls fill the window, the window goes fullscreen if it wasn't and
+comes back only if the player put it there; Escape or Exit fullscreen returns to the card; a fallback leaves fullscreen); and opt-in
+**stored clips** (`video.store_clip`, Settings → Video in the desktop, `/store-clips on|off` in the terminal app; this device's
+preferences are in `video-prefs.json`): a clip up to 25 MiB is copied into its message (`Sampled.stored`: extension, BLAKE3, size,
+base64), syncs with it and goes when it is deleted; a linked device without the original writes the copy, checked against its hash,
+into `<data dir>/clips/<hash>.<ext>` and plays that (desktop, terminal app, and the Flutter card through `clip`/`clip_here`). Not yet:
+sound from phone clips, scene detection on phones and transcription (done since: the Flutter switch for stored clips, pruning
+`<data dir>/clips`, and the macOS universal and Windows ffmpeg built and shipped by CI). **V4, native video** (branch
+`feature/native-video-v4`, 2026-11-27, weirdnet-agent 0.5.10): a clip goes whole as one `video_url` part to a model that reads video,
+when it fits every limit the model reports; otherwise, and whenever the server turns it down, the frames go as before (see "Native
+video (V4): what was built" below). None of it blocks v1. Ymir's side (the
 server and node half, and the native-video phase) is in [`ymir/docs/design/video.md`](https://github.com/WeirdBrains/ymir/blob/main/docs/design/video.md).
 Written for Weird Brains LLC by m3talsmith's agents.
 
@@ -148,13 +183,14 @@ Per attach (a sheet on the attach chip) with preferences in settings and in the 
 | `video.range` | whole clip | start and end, set per attach |
 | `video.limits.<model>` | none | the explicit override for a model with no reported metadata |
 | `video.keep_original` | `true` | keep the clip file with the message for playback, else keep only the frames |
+| `video.store_clip` | `false` | with `keep_original`, also copy a clip of up to 25 MiB into the message so linked devices can play it |
 
 ### Limits
 
 - Clip: at most 500 MiB read from disk and at most 10 minutes, refused with a message that says what to do (trim it). The limit is on what we *read*, not on what we send.
 - What travels is bounded by frames and audio, not by the clip: the frames and soundtrack the plan produces are sized to fit the request limit Ymir reports (`max_request_bytes`) as well as the model's limits. If the total would still exceed it, drop frames evenly, then shorten the audio, in that order. The 5 MiB image and 10 MiB audio limits still apply to each part.
 - `MAX_PER_MESSAGE` counts a video as **one** attachment, and phase 1 takes one video per message (the budget is per request, and two clips would split it).
-- Stored with the message: frames and transcript always (they are what the model saw); the original clip only if `keep_original` is on (needed for the player), under a size cap, stored in the same attachment store the audio clips use, and deleted with the message.
+- Stored with the message: frames and transcript always (they are what the model saw); the original clip only if `keep_original` is on (needed for the player), under a size cap, stored in the same attachment store the audio clips use, and deleted with the message. Built 2026-11-26 as an opt-in: `keep_original` keeps the path; `video.store_clip` (off by default) also copies a clip of at most `MAX_STORED_CLIP_BYTES` (25 MiB) into the message record (`Sampled.stored`), which `weirdnet-sync` chunks and syncs like an audio attachment. Larger clips keep only the path. The copy is never sent to a model. A device plays the original when it is there, else writes the copy into `<data dir>/clips/<blake3>.<ext>` once, after checking the extension, hash and size (a record from another device is not trusted).
 - Extraction runs with a time limit (60 s plus the clip's duration), on a background thread, with a cancel, and a progress line (`Reading frames 5/N`, N from the plan).
 
 ### Playback
@@ -163,7 +199,7 @@ The player mirrors the audio player's split: **the core decides, the shell draws
 
 - `bragi-core::video::Deck` is the audio `Deck` generalised: one media clip plays at a time (audio or video, so a video stops a playing voice note and the other way round), and it stops when the chat on screen changes. Probably the same type with a `Kind`.
 - Time keeping (`clock`, `seek_ms`) is reused as is. The audio clock stays the master clock for a video that has sound (picture follows sound, dropping frames), and a wall clock when it has none.
-- **Desktop shell (GPUI), Linux, macOS and Windows: an inline player, decided 2026-11-22.** Decode through ffmpeg (the `decode` pattern, a `video-decode` feature) into frames drawn as a texture, with the audio output as the master clock. Controls: play and pause, seek bar, elapsed and total, mute, fullscreen, and a "frames the model saw" strip (click a frame to jump there). **Fallback to the system player** (`xdg-open`, `open`, `start`) when inline playback can't handle the clip: no decoder for its codec, a size or frame rate the decoder can't keep up with (measured on the first seconds, not guessed), or ffmpeg missing. The chat then shows the thumbnail strip and an "Open in system player" button, and says why. The same fallback is used if the player fails mid-clip.
+- **Desktop shell (GPUI), Linux, macOS and Windows: an inline player, decided 2026-11-22.** Decode through ffmpeg (the `decode` pattern, a `video-decode` feature) into frames drawn as a texture, with the audio output as the master clock. Controls: play and pause, seek bar, elapsed and total, mute, fullscreen (built 2026-11-26: fills the window, Escape comes back), and a "frames the model saw" strip (click a frame to jump there). **Fallback to the system player** (`xdg-open`, `open`, `start`) when inline playback can't handle the clip: no decoder for its codec, a size or frame rate the decoder can't keep up with (measured on the first seconds, not guessed), or ffmpeg missing. The chat then shows the thumbnail strip and an "Open in system player" button, and says why. The same fallback is used if the player fails mid-clip.
 - **Flutter app, Android and iOS only**: a `VideoClipBackend` beside `ClipBackend` (`app/lib/src/audio.dart`), over the platform player (the `video_player` plugin, which supports both phones' native players). Same controls, the frame strip, and a scripted backend for tests like the audio one. There is no Flutter desktop player to build.
 - **TUI**: no inline playback. The chat shows a bubble `video  name.mp4  00:42  N frames  sound` and the frame strip as small half-block or kitty-graphics images where the terminal supports it (detected the way the rest of the TUI does), else just the line. `Enter` on it opens the clip in the system player (`xdg-open`, `open`, `start`) and `f` shows the sampled frames list with timestamps. The TUI **attach** is the file picker (LF-34) accepting video extensions.
 - **VS Code extension** (`editors/vscode`): attach through the file dialog or drag and drop onto the chat webview; the webview plays the clip with an HTML5 `<video>` element (VS Code's webview is Chromium, so mp4/H.264 and webm usually play, other codecs show the thumbnail strip and "open externally"). Sampling stays in `bragi-core`, reached through the bridge or the `bragi serve` local server (the extension already talks to it), so the extension never needs its own ffmpeg.
@@ -205,10 +241,22 @@ Per shared AGENTS.md, Bragi ships on every platform. How video lands on each (de
 
 Where ffmpeg is missing, video attach is hidden or disabled with one sentence of how to get it. Nothing else in Bragi changes. The LGPL notice and the exact build configuration are listed in the repo's third-party notices, and the build script that produces the bundled binary lives in `scripts/` and is reproducible (pinned source tarball and checksum).
 
+Built 2026-11-26:
+
+- `scripts/build-ffmpeg.sh [OUT_DIR]` downloads `ffmpeg-9.0.2.tar.xz` (cached in `FFMPEG_SRC_DIR`), checks its sha256 (pinned after checking the FFmpeg release key's signature), and builds in-tree with `SOURCE_DATE_EPOCH`, a fixed `--prefix=/usr/local` and `DESTDIR` (ffmpeg compiles its configure line into the binaries, so no build path is on it) into `dist/ffmpeg/<triple>`: `bin/ffmpeg`, `bin/ffprobe`, `LICENSE.md` (LGPL 2.1), `CONFIG.txt` (version, source, sha256, configure line) and `SOURCE.txt` (where the source is). `--print-config` prints the configure line; `FFMPEG_CROSS` adds cross flags. Components: demuxers `mov,matroska,avi,ogg,mp3,wav,aac`; decoders for H.264, HEVC, VP8, VP9, MPEG-4, MPEG-2, MJPEG, Theora, ProRes and the usual audio codecs; encoders `mjpeg,pcm_s16le,wrapped_avframe`; muxers `image2pipe,wav,null`; the `scale,fps,select,metadata` filters; protocols `file,pipe` only, no network. Checked on alien-blue: every command Bragi runs (probe, a frame, scene detection, the soundtrack, the player's MJPEG stream) works on mp4/H.264+AAC, webm/VP9+Opus and avi/MPEG-4+MP3. `lavfi` is left out, so the test fixtures still come from the system's ffmpeg.
+- `scripts/dist-linux.sh` puts the build (`BRAGI_FFMPEG_DIR`, else `dist/ffmpeg/<host triple>`) in the desktop and terminal tarballs' `bin/` with `share/doc/ffmpeg/`, and ships without it (saying so) when there is none. The deb and rpm packages `Recommends` the distro's ffmpeg (`ffmpeg`, `(ffmpeg or ffmpeg-free)`), the Arch package has it as an `optdepends`, and the Nix package puts nixpkgs' `ffmpeg-headless` after the user's `PATH`. All ship `THIRD_PARTY_NOTICES.md`.
+- `scripts/dist-macos.sh` with `BRAGI_FFMPEG_DIR` (universal binaries) copies them into `Bragi.app/Contents/Helpers`, signs them before the app, and puts them beside `bragi` in the tarball.
+- `scripts/dist-windows.ps1` with `BRAGI_FFMPEG_DIR` puts `ffmpeg.exe` and `ffprobe.exe` beside `bragi.exe` in the zip and, through `-d Ffmpeg=1`, the installer (`BragiFfmpeg` component).
+- Flatpak and the BSDs are unchanged (no manifest or port in this repo yet).
+
+Wired into the Release workflow on 2026-11-27 (`.github/workflows/release.yml`): every desktop job runs `scripts/build-ffmpeg.sh` on its own runner (the tarball is downloaded and checked there; no binary is cached or committed) and hands the result to its dist script with `BRAGI_FFMPEG_DIR`. Linux x86_64 and ARM64 build natively on Ubuntu 22.04. macOS builds arm64 natively and x86_64 with `FFMPEG_CROSS` (`--target=x86_64-apple-macos11`), both at macOS 11, and joins them with `lipo`; `CONFIG.txt` has both configure lines. Windows builds in MSYS2 (UCRT64 gcc on x86_64, CLANGARM64 clang on ARM64) with `--extra-ldflags=-static`, so the exes need no MinGW DLLs. Each job then checks the bundle is in its archives (and, on Windows, that the MSI installs `ffmpeg.exe`). Nothing is signed beyond what each platform already did (macOS ad hoc); no keys are in the repo.
+
 ### MCP exposure
 
 - `bragi mcp` (the server): `chat` already takes images and audio. It gains a `video` input (a path or base64, with the same sampling settings), expanded through the same code, so Cursor, VS Code and Claude Desktop get video understanding through Bragi. Path inputs are subject to the server's existing root and read restrictions (no reading arbitrary files; the MCP client must name a file the user allowed). A read-only tool `video_probe` (duration, size, streams) is cheap and safe. Frame extraction as a tool (`video_frames` returning images and timestamps) is useful on its own, and is read-only.
-- Bragi as an MCP *client* (see the MCP client design, `docs/design/mcp-client.md`, LF-37): a tool result that carries an image content block already needs to reach the model; a video result from an outside tool is a path or URL, handled as an attachment via the same sampling (never fetched silently: a URL is shown and needs approval).
+  - Built (V2 slice 1) as `bragi_video_probe` and `bragi_video_frames` (both read-only, files inside the project root or a base64 `data:` URL written to a private temp folder). `bragi_video_frames` takes a `count` (1 to 64, the caller's) or sizes frames for `model` from its reported limits (refusing with what to set, as attach does); `max_edge`, `mode`, `start_ms`, `end_ms`. weirdnet-mcp 0.6.2's image block has no annotations, so each image follows a text block with its time (`[00:07.5]`) and `structuredContent.frames[]` carries `at_ms`, `label` and the mime type. One call returns at most 32 MiB of frames.
+  - `bragi_chat` takes `video` plus `video_max_frames`, `video_max_edge`, `video_mode`, `video_start_ms`, `video_end_ms`; the clip counts as one of the five files.
+- Bragi as an MCP *client* (see the MCP client design, `docs/design/mcp-client.md`, LF-37): stdio servers are started with a 64 MiB line cap (`StdioTransport::spawn_limited`; weirdnet-mcp's default is 4 MiB), so a batch of frames arrives whole. A tool result that carries an image content block already needs to reach the model (weirdnet-mcp 0.6.2's `McpSource` still turns results into text: `call_tool`, not `call_tool_content`; a Weirdnet ask); a video result from an outside tool is a path or URL, handled as an attachment via the same sampling (never fetched silently: a URL is shown and needs approval).
 - Tool-call approvals treat anything that reads a file or fetches a URL for video as a file-read-tier action.
 
 ### Privacy and safety
@@ -234,10 +282,50 @@ Where ffmpeg is missing, video attach is hidden or disabled with one sentence of
 ### Milestones
 
 1. **V1**: `FrameSource` with `FfmpegCli`, the sampling plan, `Media::Video` grouping, attach in `bragi-core` and `bragi-mcp` (`video` input, `video_probe`, `video_frames`), settings. No player yet; the chat shows the frame strip.
-2. **V2**: GPUI desktop inline player with the system-player fallback, and its attach UI; TUI bubble, picker and open-externally; the VS Code attach and webview player.
-3. **V3**: Flutter (Android and iOS) player and platform decoders.
-4. **V4**: native video when Ymir's capability flag exists (Ymir doc, phase 2): the sampler becomes the fallback.
+2. **V2** (built 2026-11-26): GPUI desktop inline player with the system-player fallback, and its attach UI; TUI bubble, picker and open-externally; the VS Code attach and webview player.
+3. **V3** (built 2026-11-26, not yet run on a device): Flutter (Android and iOS) player and platform decoders.
+4. **V4** (built 2026-11-27, against the demo node and a mock bridge; no real video model run yet): native video with weirdnet-agent 0.5.10's `video_url` part, `inputs.video` and video limits; the sampler is the fallback.
 5. Packaging for each platform is part of V1 (bundled ffmpeg builds), not an afterthought.
+
+### Native video (V4): what was built
+
+- **Capability and limits.** catalog/1 `inputs.video` (weirdnet-agent 0.5.10) becomes `ModelInfo::video` (any node's copy); an
+  endpoint's `/v1/models` says it as `weirdnet.video` (beside `vision` and `audio`) or `weirdnet.inputs.video`
+  (`openai::parse_model_video`). The video limits come in `MediaLimits` (`video_max_seconds`, `video_max_bytes`,
+  `video_frames_per_minute`) from catalog/1 `limits` or `/v1/models` `weirdnet.limits`, and the per-model override takes them
+  (`video_seconds`, `video_bytes`, `video_frames_per_minute`; it fills gaps and only tightens, as for the others). The chip says
+  `whole clips up to 60 s and 20.0 MiB`, or that the model reads video but its video limits aren't reported (then frames).
+- **When a clip goes whole** (`video::whole_clip`, decided at attach in `Core::finish_video_attach` / `decide_video_whole`): the
+  model reads video; the clip is kept on this device (`keep_original`) and not trimmed to a range; its length is within
+  `video_max_seconds`; its size within `video_max_bytes`; and as a `data:video/...;base64,` URL it fits the request limit: an
+  endpoint's own `max_request_bytes`, or through the pool the link's message limit (weirdnet-agent `codec::MAX_FRAME`, 32 MiB) or the
+  pool's smaller `max_request_bytes`. **Any missing limit means frames**; nothing is guessed. The frames are still sampled, for the
+  player, later turns and the fallback, and the attachment remembers the decision (`Sampled::whole`: MIME type, size, the request
+  limit it was checked against). The chip before sending says `clip.mp4 (video, whole clip (12.5 MiB))` or `(video, 6 frames)`
+  (`Attachment::label`, the bubble, the bridge's `AttachmentView.text` for the Flutter chip, `whole`/`send_as` on `bragi serve`'s
+  `video` event for VS Code).
+- **Sending** (`Core::whole_video`): only the newest message's clip goes whole, read when it is sent from the original or the copy
+  stored with the message, as `Video "clip.mp4", 00:42, sent whole.` and one `video_url` part (`attach::content_whole`; the
+  soundtrack is in the clip). Earlier turns carry their frames, never the clip again. When the clip is gone or changed, or the whole
+  request (history included, measured as JSON) is over the limit, the frames go and a `Retry` event says why first.
+- **Fallback.** Through the pool, a refusal before any text that says send frames (`catalog::VIDEO_FALLBACK`), that the model
+  doesn't take video, or that the message is over the link's limit is retried once with the frames (`Core::run`); an endpoint's 400
+  with the hint or 413 likewise (`answer_from_endpoints`, then any later endpoint gets the frames too); pool fallback endpoints always
+  get the frames. The user sees `The model didn't take the whole clip (...); sending 6 frames instead`, and the saved message drops
+  `whole` so its bubble says frames.
+- **Shells.** All go through the core: the desktop and terminal app attach with `Core::attach_video_file`; `bragi-mcp` (`bragi_chat`
+  `video`) and `bragi serve` (VS Code) call `finish_video_attach` / `decide_video_whole` after sampling with their clip openers; the
+  Flutter app's phone path (`attach_video_frames`) and desktop path (`attach_video_file`) decide in the core, and the chip shows the
+  bridge's label.
+- **Tests.** `video.rs` (gating on each limit, a missing limit naming itself, the data-URL size, MIME types, the override keys, the
+  chip, which refusals fall back, labels and old messages), `attach.rs` (`content_whole`), `openai.rs` (the listing's flag and
+  limits), `tests/native_video.rs` (the demo node, whose `gemma-4-e4b` now reads video, and the mock bridge with `video-*` models:
+  whole through the pool and an endpoint, frames for each missing or exceeded limit, a trimmed range, a model without video, a clip
+  that is gone or changed, the node's frames hint, an endpoint's 400 and 413), `bragi-mcp` and `bragi-serve` video tests, the bridge's
+  chip label.
+- **Not yet.** No real video model has been run (a Ymir node needs weirdnet-agent 0.5.10 and an engine that takes video, Ymir
+  milestones 3 and 4); weirdnet-openai 0.2.4's `/v1/models` doesn't say `weirdnet.video` yet, so a Ymir bridge's endpoint sends frames
+  until it does. Clips over the request limit wait for content roots (LF-12).
 
 ### Open questions
 
@@ -256,5 +344,5 @@ Bragi does not create or modify `weirdnet-*` crates. For the Weirdnet Lead, in o
 3. **`weirdnet-openai`: `video_url` handling** in the OpenAI bridge: accept `video_url` (data URL) and map it to the video part when the model takes it, else expand it to frames and sound through `weirdnet-media` when the operator turns that on.
 4. **`weirdnet-model`: speech-to-text and video capability metadata.** A Whisper-class model in the catalog with a `transcribe` role, and per-model limit fields: context window, per-image token cost (by size), `max_images`, preferred image edge, audio maximum length and native video limits. These are what the frame budget is computed from; there is no fallback default, so a model without them gets the refuse-with-override path.
 5. **`weirdnet-backends`: a transcription call** (audio in, text with timestamps out) next to chat, embeddings and the rest, plus passing a video part to backends that take one.
-6. **`weirdnet-mcp`: image and audio content blocks in tool results** (if not there already) so `video_frames` can return frames as images.
+6. ~~**`weirdnet-mcp`: image and audio content blocks in tool results**~~ (0.6.2: `Content::from_json`, `decoded_bytes`, `Client::call_tool_content`). Still open: `McpSource` (feature `agent`) passing image and audio blocks to the model instead of text, and annotations (or `_meta`) on image blocks for the frame time.
 7. **Bundling help:** an LGPL ffmpeg build recipe or crate (`weirdnet-ffmpeg`?) that every WeirdBrains app can ship, with the notices and a reproducible build, so Mouser, Morph and Bragi do not each carry one.

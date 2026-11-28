@@ -67,7 +67,14 @@ pub const CHAT_HELP: &[(&str, &str)] = &[
     ("/folder NAME", "make a folder (n in the sidebar: inside the selected one)"),
     ("/move FOLDER · /move -", "put the open chat in a folder · take it out"),
     ("/rename NAME · /nest F", "rename · move the selected folder"),
-    ("/attach PATH · /detach", "attach a text, image or audio file · drop them"),
+    ("/attach PATH · /detach", "attach a text, image, audio or video file · drop them"),
+    ("/frames · /play", "the frames the model saw of the chat's video · open it in the system player"),
+    ("/store-clips [on|off]", "copy attached clips into their messages so your other devices can play them"),
+    (
+        "/on-device [on|off|use|get|stop|remove]",
+        "the optional on-device model: off until you turn it on; get ID shows what downloads, get ID yes downloads it",
+    ),
+    ("/video-limits [k=v… | clear]", "the model's video limits · set yours (fill gaps, only tighten) · clear them"),
     ("/train · /train off", "mark the open chat for training on your Ymir nodes · withdraw it"),
 ];
 
@@ -126,8 +133,18 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                 format!("{} Bragi is answering · Esc stops it", t.spinner(app.stream.as_ref().map_or(0, |s| s.started.elapsed().as_millis()))),
                 "Type the next message…",
             ),
-            _ if !app.attachments.is_empty() => (
-                format!("Message · {} attachment{}", app.attachments.len(), crate::code::plural(app.attachments.len())),
+            _ if !app.attachments.is_empty() || app.video_busy => (
+                format!(
+                    "Message · {} attachment{}{}",
+                    app.attachments.len(),
+                    crate::code::plural(app.attachments.len()),
+                    match (&app.video_limits, app.video_busy) {
+                        (_, true) => " · reading frames…".to_string(),
+                        (Some(v), _) if app.attachments.iter().any(|a| matches!(a.media, Some(bragi_core::Media::Video(_)))) =>
+                            format!(" · {}", v.chip()),
+                        _ => String::new(),
+                    }
+                ),
                 "Say what to do with the files…",
             ),
             _ => ("Chat mode · Tab for code".to_string(), "Ask or plan anything…  /attach PATH adds a file"),
@@ -949,7 +966,10 @@ fn draw_transcript(f: &mut Frame, app: &mut App, hits: &mut HitMap, main: Rect, 
                 let gw = line_width(std::slice::from_ref(&gutter)) as u16;
                 let body_w = w.saturating_sub(2);
                 for a in &m.attachments {
-                    lines.push(Line::from(vec![gutter.clone(), Span::styled(format!("{} attached {}", t.icons.attach, a.label()), t.muted())]));
+                    lines.push(Line::from(vec![
+                        gutter.clone(),
+                        Span::styled(format!("{} attached {}", t.icons.attach, attachment_line(a)), t.muted()),
+                    ]));
                 }
                 let text = live.map(|s| s.text.clone()).unwrap_or_else(|| m.text.clone());
                 let before = lines.len();
@@ -1059,13 +1079,22 @@ fn draw_transcript(f: &mut Frame, app: &mut App, hits: &mut HitMap, main: Rect, 
     bottom(f, hits, lines, &marks, inner, &mut app.scroll);
 }
 
+/// An attachment in a message: its label, or for a clip the video line and how to see it
+/// (`/frames` lists the frames the model saw, `/play` opens the clip in the system player).
+fn attachment_line(a: &bragi_core::Attachment) -> String {
+    match &a.media {
+        Some(bragi_core::Media::Video(v)) => format!("{} · /frames · /play", bragi_core::video_play::bubble(&a.name, v)),
+        _ => a.label(),
+    }
+}
+
 /// The user's message: a bubble on the right with the label above it.
 fn user_bubble(lines: &mut Vec<Line<'static>>, m: &bragi_core::ChatMessage, when: Span<'static>, w: usize) {
     let t = th();
     let max = (w * 4 / 5).max(12).min(w);
     let mut body: Vec<(String, Style)> = Vec::new();
     for a in &m.attachments {
-        body.push((format!("{} attached {}", t.icons.attach, a.label()), t.muted()));
+        body.push((format!("{} attached {}", t.icons.attach, attachment_line(a)), t.muted()));
     }
     let wrapped = wrap(&m.text, max.saturating_sub(4));
     // Long items (a shell run's output) fold to their end; copy gets all of it.
@@ -1366,19 +1395,20 @@ fn model_line(m: &bragi_core::ModelInfo, picked: bool) -> Line<'static> {
     let speed = m.tokens_per_sec.map(|x| format!(" · {x:.0} tok/s")).unwrap_or_default();
     let ctx = m.context.map(|c| format!(" · {}k context", c / 1024)).unwrap_or_default();
     let on = format!(" · on {} node{}", m.nodes.len(), crate::code::plural(m.nodes.len()));
+    let from = m.origin_tag().map(|o| format!(" · {o}")).unwrap_or_default();
     Line::from(vec![
         Span::styled(format!("  {dot} "), t.fg(color)),
         Span::styled(m.id.clone(), if picked { t.bold_accent() } else { t.text() }),
-        Span::styled(format!("  {label}{speed}{ctx}{on}"), t.dim()),
+        Span::styled(format!("  {label}{speed}{ctx}{on}{from}"), t.dim()),
     ])
 }
 
 fn draw_models(f: &mut Frame, app: &mut App, hits: &mut HitMap, area: Rect) {
     let t = th();
     let current = app.effective_target();
-    let pool = !matches!(app.targets.get(app.picker_target).map(|x| &x.target), Some(bragi_core::Target::Endpoint { .. }));
+    let pool = matches!(app.targets.get(app.picker_target).map(|x| &x.target), None | Some(bragi_core::Target::Pool));
     let picked_model = match &current {
-        Some(bragi_core::Target::Endpoint { model, .. }) => Some(model.clone()),
+        Some(bragi_core::Target::Endpoint { model, .. } | bragi_core::Target::Device { model }) => Some(model.clone()),
         _ => None,
     };
     let t_items: Vec<ListItem> = app
@@ -1397,7 +1427,7 @@ fn draw_models(f: &mut Frame, app: &mut App, hits: &mut HitMap, area: Rect) {
     let m_items: Vec<ListItem> = if pool {
         app.state.catalog.models.iter().map(|m| ListItem::new(model_line(m, app.model.as_deref() == Some(m.id.as_str())))).collect()
     } else {
-        app.endpoint_models
+        app.picker_models()
             .iter()
             .map(|m| {
                 let on = picked_model.as_deref() == Some(m.as_str());

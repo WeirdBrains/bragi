@@ -34,6 +34,7 @@ pub mod mcp_servers;
 pub mod models;
 mod models_core;
 pub mod notifications;
+pub mod on_device;
 pub mod openai;
 pub mod pools;
 pub mod project;
@@ -44,6 +45,14 @@ pub mod sessions;
 pub mod shell;
 mod targets;
 pub mod think;
+pub mod video;
+mod video_core;
+pub mod video_play;
+pub mod wake;
+mod wake_core;
+pub use video_core::VideoPlan;
+pub use wake_core::WakeableDevice;
+pub mod demo_wake;
 
 pub use crate::agent::{Choice, DEFAULT_COMPANION, ToolState};
 pub use crate::appearance::{Appearance, ModePref, Palette, Preference, ThemeRow};
@@ -59,10 +68,12 @@ pub use crate::error::{CoreError, ErrorKind, Result};
 pub use crate::files::{ChatFile, FileKind, FileOrigin};
 pub use crate::history::{ChatMessage, Conversation, ConversationSummary, Deleted, MessageState, Mode, Role, UNDO_MS};
 pub use crate::mcp_servers::{McpScope, McpSecrets, McpServer, McpServerInput, McpServerView, McpTestReport, McpTransport};
+pub use crate::models::upload::{PendingUpload, RolloutAsk, UploadPreview, UploadSpec, UploadedView};
 pub use crate::models::{
     HubHit, ModelNode, ModelsEvent, NodeFit, NodeModels, NodeStatus, PullSpec, PullTarget, PulledView, QuantFit, StoredView, Verdict, human_bytes,
 };
 pub use crate::models_core::ModelsRun;
+pub use crate::on_device::{OnDeviceDownload, OnDeviceModel, OnDeviceSettings, OnDeviceStatus};
 pub use crate::openai::TestReport;
 pub use crate::pools::{PoolRef, PoolView};
 pub use crate::reactions::{Feedback, QUICK_REACTIONS, ReactionEvent};

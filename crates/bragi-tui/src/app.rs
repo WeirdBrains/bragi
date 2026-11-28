@@ -63,6 +63,10 @@ enum Job {
     Shell(Result<bragi_core::shell::ShellOutput, String>),
     /// A pool switch or remove finished.
     Pool(Result<String, String>),
+    /// A clip was sampled (LF-43).
+    Video(Result<Attachment, String>),
+    /// A model's video limits were read (the chip, `/video-limits`); with what to say.
+    VideoLimits(Result<bragi_core::video::LimitsView, String>, Option<String>),
 }
 
 /// An answer streaming in.
@@ -104,6 +108,10 @@ pub struct App {
     pub stream: Option<Stream>,
     /// Where the next message goes: `None` uses the chat's own target (a new chat the default).
     pub target: Option<Target>,
+    /// The video limits chip for the model the next message goes to (`/video-limits`, LF-43).
+    pub video_limits: Option<bragi_core::video::LimitsView>,
+    /// A clip is being sampled.
+    pub video_busy: bool,
     pub targets: Vec<TargetOption>,
     pub model: Option<String>,
     pub model_sel: usize,
@@ -220,6 +228,8 @@ impl App {
             current: None,
             stream: None,
             target: None,
+            video_limits: None,
+            video_busy: false,
             targets: Vec::new(),
             model: None,
             model_sel: 0,
@@ -399,8 +409,198 @@ impl App {
                     let name = self.settings.endpoints.iter().find(|e| &e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "endpoint".into());
                     if model.is_empty() { name } else { format!("{name} · {model}") }
                 }
+                Target::Device { .. } => bragi_core::on_device::LABEL.into(),
             }),
         }
+    }
+
+    /// Where a clip for the next message goes and the model it is sized for: the endpoint's model
+    /// when the chat goes to an endpoint, else the picked model or the pool's default.
+    fn video_target(&self) -> Result<(Option<Target>, String), String> {
+        let target = self.effective_target();
+        if let Some(Target::Endpoint { model, .. }) = &target {
+            return if model.is_empty() {
+                Err("Pick the endpoint's model first: a video is sampled for the model it goes to.".into())
+            } else {
+                Ok((target.clone(), model.clone()))
+            };
+        }
+        let model = self.model.clone().or_else(|| self.state.catalog.default_model().map(str::to_string));
+        model.map(|m| (target, m)).ok_or_else(|| "Pick a model first: a video is sampled for the model it goes to.".into())
+    }
+
+    /// Samples a video for the model the next message goes to (LF-43). The frames are sized from
+    /// the limits the pool or the endpoint (`/v1/models`) reports, with this device's override for
+    /// that model; when they aren't known the refusal says what to set (`/video-limits`). Runs off
+    /// the UI thread; [`Job::Video`] brings the attachment back.
+    fn attach_video(&mut self, path: &std::path::Path) {
+        if self.attachments.iter().any(|a| matches!(a.media, Some(bragi_core::Media::Video(_)))) || self.video_busy {
+            return self.fail("One video per message: /detach first.");
+        }
+        let (target, model) = match self.video_target() {
+            Ok(t) => t,
+            Err(e) => return self.fail(e),
+        };
+        let history = self.current.as_ref().map(|c| c.messages.iter().map(|m| m.text.as_str()).collect::<Vec<_>>()).unwrap_or_default();
+        let reserved = bragi_core::video::history_tokens(history);
+        let (core, tx, path) = (self.core.clone(), self.jobs.0.clone(), path.to_path_buf());
+        self.video_busy = true;
+        self.input.take();
+        self.say(format!("Reading frames from {}…", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        self.core.handle().spawn(async move {
+            let r = async {
+                let plan = core.video_plan(target.as_ref(), &model).await?;
+                let prefs = core.video_prefs();
+                tokio::task::spawn_blocking(move || core.attach_video_file(&path, &model, &plan, &prefs, reserved))
+                    .await
+                    .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, e.to_string()))?
+            }
+            .await;
+            let _ = tx.send(Job::Video(r.map_err(|e| e.message)));
+        });
+    }
+
+    /// `/frames`: the frames the model saw of the newest clip in the open chat, with their times.
+    fn video_frames(&mut self) {
+        let Some(c) = &self.current else { return self.fail("Open a chat with a video first.") };
+        let line = match bragi_core::video_play::last_video(c) {
+            Some((name, v)) => format!("{}: {}", bragi_core::video_play::bubble(name, v), bragi_core::video_play::frame_list(v).join(" ")),
+            None => return self.fail("No video in this chat."),
+        };
+        self.say(line);
+    }
+
+    /// `/play`: the newest clip in the open chat in the system player (the terminal has no inline
+    /// player). Says why when the clip isn't on this device.
+    fn play_video(&mut self) {
+        let Some(c) = &self.current else { return self.fail("Open a chat with a video first.") };
+        let Some((name, v)) = bragi_core::video_play::last_video(c) else { return self.fail("No video in this chat.") };
+        let name = name.to_string();
+        match self.core.playable_clip(v) {
+            Ok(path) => match bragi_core::video_play::open_externally(&path) {
+                Ok(()) => self.say(format!("Opened {name} in the system player.")),
+                Err(e) => self.fail(e.message),
+            },
+            Err(why) => self.fail(why.message()),
+        }
+    }
+
+    /// Reads the chip for the composer quietly (after a clip is attached).
+    fn refresh_video_chip(&mut self) {
+        let Ok((target, model)) = self.video_target() else { return };
+        let (core, tx) = (self.core.clone(), self.jobs.0.clone());
+        self.core.handle().spawn(async move {
+            let r = core.video_limits_view(target.as_ref(), &model).await.map_err(|e| e.message);
+            let _ = tx.send(Job::VideoLimits(r, Some(String::new())));
+        });
+    }
+
+    /// `/store-clips` (show), `/store-clips on|off`: whether clips attached here are copied into
+    /// their message so linked devices can play them (this device's video preference).
+    fn store_clips_command(&mut self, rest: &str) {
+        let mut prefs = self.core.video_prefs();
+        match rest {
+            "" => {}
+            "on" => prefs.store_clip = true,
+            "off" => prefs.store_clip = false,
+            _ => return self.fail("Use /store-clips on or /store-clips off."),
+        }
+        if !rest.is_empty()
+            && let Err(e) = self.core.set_video_prefs(&prefs)
+        {
+            return self.fail(e.message);
+        }
+        let mib = bragi_core::video::MAX_STORED_CLIP_BYTES >> 20;
+        self.say(if prefs.store_clip {
+            format!("Storing clips: on. Clips you attach here (up to {mib} MiB) go with their message, so your linked devices can play them.")
+        } else {
+            "Storing clips: off. A clip plays only on the device it was attached on.".to_string()
+        });
+    }
+
+    /// `/on-device` (status and models), `on|off`, `use ID`, `get ID` (shows what downloads),
+    /// `get ID yes` (the consent: downloads it), `stop`, `remove ID`: the optional on-device model.
+    fn on_device_command(&mut self, rest: &str) {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let done = match words.as_slice() {
+            [] => Ok(None),
+            ["on"] => self.core.set_on_device(true).map(|_| None),
+            ["off"] => self.core.set_on_device(false).map(|_| None),
+            ["use", id] => self.core.choose_on_device_model(id).map(|_| None),
+            ["get", id] => match self.core.on_device_consent(id) {
+                Ok(lines) => return self.say(format!("{} Type /on-device get {id} yes to download it.", lines.join(" "))),
+                Err(e) => Err(e),
+            },
+            ["get", id, "yes"] => self.core.download_on_device_model(id, true).map(|_| Some("Downloading; /on-device shows how far.".to_string())),
+            ["stop"] => Ok(Some(
+                if self.core.cancel_on_device_download() { "Download stopped; /on-device get resumes it." } else { "Nothing is downloading." }
+                    .to_string(),
+            )),
+            ["remove", id] => {
+                self.core.remove_on_device_model(id).map(|r| Some(if r { format!("Removed {id}.") } else { format!("{id} wasn't downloaded.") }))
+            }
+            _ => return self.fail("Use /on-device [on|off|use ID|get ID|stop|remove ID]."),
+        };
+        match done {
+            Err(e) => self.fail(e.message),
+            Ok(Some(s)) => self.say(s),
+            Ok(None) => {
+                self.targets = self.core.targets();
+                let st = self.core.state().on_device;
+                let models: Vec<String> = self
+                    .core
+                    .on_device_models()
+                    .into_iter()
+                    .map(|m| {
+                        format!("{}{} ({}{})", if m.chosen { "*" } else { "" }, m.id, m.size_label, if m.installed { ", downloaded" } else { "" })
+                    })
+                    .collect();
+                self.say(format!("On-device model: {} Models: {}.", st.line(), models.join(", ")))
+            }
+        }
+    }
+
+    /// `/video-limits` (show), `/video-limits key=value …` (set this device's limits for the
+    /// model), `/video-limits clear`. The override fills what isn't reported and only tightens
+    /// what is.
+    fn video_limits_command(&mut self, rest: &str) {
+        let (target, model) = match self.video_target() {
+            Ok(t) => t,
+            Err(e) => return self.fail(e),
+        };
+        let change = match rest {
+            "" => None,
+            "clear" | "reset" => Some(bragi_core::video::ModelLimits::default()),
+            text => match bragi_core::video::ModelLimits::parse(text) {
+                Ok(l) => Some(l),
+                Err(e) => return self.fail(e.message),
+            },
+        };
+        let (core, tx) = (self.core.clone(), self.jobs.0.clone());
+        self.core.handle().spawn(async move {
+            let r = async {
+                let mut said = None;
+                if let Some(user) = change {
+                    let before = core.video_limits_view(target.as_ref(), &model).await?;
+                    let ignored = before.ignored(&user);
+                    core.set_video_override(&model, user)?;
+                    said = Some(if user.is_unknown() {
+                        format!("Cleared your video limits for {model}.")
+                    } else if ignored.is_empty() {
+                        format!("Saved your video limits for {model}.")
+                    } else {
+                        format!("Saved. {} can only tighten what {model} reports, so it is ignored.", ignored.join(", "))
+                    });
+                }
+                Ok::<_, bragi_core::CoreError>((core.video_limits_view(target.as_ref(), &model).await?, said))
+            }
+            .await;
+            let (view, said) = match r {
+                Ok((v, s)) => (Ok(v), s),
+                Err(e) => (Err(e.message), None),
+            };
+            let _ = tx.send(Job::VideoLimits(view, said));
+        });
     }
 
     /// The model chats go to: the picked one, else the catalog's default.
@@ -583,6 +783,42 @@ impl App {
                 self.say(line.clone());
                 self.settings.tests.insert(id, line);
             }
+            Job::Video(r) => {
+                self.video_busy = false;
+                match r {
+                    Ok(a) => {
+                        let summary = match &a.media {
+                            Some(bragi_core::Media::Video(v)) => v.summary.clone(),
+                            _ => a.name.clone(),
+                        };
+                        self.say(format!("Attached to the next message: {summary}"));
+                        self.attachments.push(a);
+                        self.refresh_video_chip();
+                    }
+                    Err(e) => {
+                        self.fail(e);
+                        self.video_limits_command("");
+                    }
+                }
+            }
+            Job::VideoLimits(r, said) => match r {
+                Ok(view) if said.as_deref() == Some("") => self.video_limits = Some(view),
+                Ok(view) => {
+                    let line = match said {
+                        Some(s) => format!("{s} {}", view.chip()),
+                        None => format!(
+                            "{} · reported: {} · yours: {} · /video-limits key=value… (keys: {}) or /video-limits clear",
+                            view.chip(),
+                            view.reported.describe(),
+                            view.user.describe(),
+                            bragi_core::video::OVERRIDE_KEYS.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(" ")
+                        ),
+                    };
+                    self.video_limits = Some(view);
+                    self.say(line);
+                }
+                Err(e) => self.fail(e),
+            },
             Job::Models(id, r) => match r {
                 Ok(models) if self.models_for.as_deref() == Some(id.as_str()) => self.endpoint_models = models,
                 Ok(_) => {}
@@ -1028,6 +1264,8 @@ impl App {
     pub fn picker_models(&self) -> Vec<String> {
         match self.targets.get(self.picker_target).map(|t| &t.target) {
             Some(Target::Endpoint { .. }) => self.endpoint_models.clone(),
+            // The on-device models downloaded here.
+            Some(Target::Device { .. }) => self.core.on_device_models().into_iter().filter(|m| m.installed).map(|m| m.id).collect(),
             // A rollout's pinnable versions follow its name.
             _ => {
                 self.state.catalog.models.iter().flat_map(|m| std::iter::once(m.id.clone()).chain(m.versions.iter().map(|v| v.id.clone()))).collect()
@@ -1102,6 +1340,7 @@ impl App {
                 let Some(m) = models.get(self.model_sel).cloned() else { return };
                 match target {
                     Some(Target::Endpoint { id, .. }) => self.pick_target(Target::Endpoint { id, model: m }),
+                    Some(Target::Device { .. }) => self.pick_target(Target::Device { model: m }),
                     _ => {
                         if !matches!(self.effective_target(), None | Some(Target::Pool)) {
                             self.pick_target(Target::Pool);
@@ -1677,7 +1916,11 @@ impl App {
             return self.set_mode(m);
         }
         if let Some(path) = text.strip_prefix("/attach ") {
-            match Attachment::from_path(&crate::code::expand(path.trim())) {
+            let path = crate::code::expand(path.trim());
+            if bragi_core::video::is_video_path(&path) {
+                return self.attach_video(&path);
+            }
+            match Attachment::from_path(&path) {
                 Ok(a) => {
                     self.say(format!("Attached {} to the next message.", a.name));
                     self.attachments.push(a);
@@ -1686,6 +1929,26 @@ impl App {
                 Err(e) => self.fail(e.message),
             }
             return;
+        }
+        if text == "/frames" {
+            self.input.take();
+            return self.video_frames();
+        }
+        if text == "/play" {
+            self.input.take();
+            return self.play_video();
+        }
+        if text == "/store-clips" || text.starts_with("/store-clips ") {
+            self.input.take();
+            return self.store_clips_command(text.trim_start_matches("/store-clips").trim());
+        }
+        if text == "/on-device" || text.starts_with("/on-device ") {
+            self.input.take();
+            return self.on_device_command(text.trim_start_matches("/on-device").trim());
+        }
+        if text == "/video-limits" || text.starts_with("/video-limits ") {
+            self.input.take();
+            return self.video_limits_command(text.trim_start_matches("/video-limits").trim());
         }
         if text == "/detach" {
             self.attachments.clear();

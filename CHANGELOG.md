@@ -6,6 +6,128 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Native video (V4): a clip goes whole, as one `video_url` part, to a model that reads video (catalog/1 `inputs.video` from weirdnet-agent 0.5.10, or an endpoint's `/v1/models` `weirdnet.video`) when it fits every limit the model reports: `video_max_seconds`, `video_max_bytes` and the request size (an endpoint's `max_request_bytes`, or the pool's link limit). A missing limit, a trimmed range, a clip not kept on the device or a model without video sends the frames as before, and so does a server that turns the clip down (the frames hint, a 413), once, saying so. The attach chip and the bubble say "whole clip (12.5 MiB)" or "6 frames" in every shell; the limits chip says how long and large a whole clip may be; the per-model override takes `video_seconds`, `video_bytes` and `video_frames_per_minute`. Later turns send the earlier clip's frames, never the clip again.
+
+### Changed
+
+- A Ymir server's link code (`weirdnet-ymir://link/…`) is now linked cert-only by default, in every app: the server gets a certificate and a service grant (as an inference node; `bragi-tui link CODE --server model` for a model-only node) and never your identity seed. `bragi-tui link CODE --full-identity` opts out and sends the seed. A Ymir older than 0.8.0 can't take a cert-only link; the link fails and keeps nothing.
+- weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video` and the video limits). An endpoint's HTTP 413 now says the request is too large.
+
+## [0.17.0] - 2026-11-27
+
+### Added
+
+- The Release workflow bundles the LGPL ffmpeg: each desktop job builds ffmpeg and ffprobe with `scripts/build-ffmpeg.sh` (FFmpeg 9.0.2 from the pinned, checksummed tarball) on its runner and packs them with Bragi: the Linux tarballs and zips (`bin/`, notices in `share/doc/ffmpeg/`), the macOS app (`Contents/Helpers`, universal: one build per arch joined with `lipo`) and tarball, and the Windows zip and installers (beside `bragi.exe`; built statically in MSYS2). Each job checks the bundle is there. The deb, rpm and Arch packages still recommend the distro's ffmpeg instead.
+- The desktop release builds have the on-device model's engine (the `on-device` Cargo feature, llama.cpp built for the baseline CPU, not `-march=native`), in the desktop and terminal-only binaries and so in every package: Linux x86_64 and ARM64; macOS universal, with llama.cpp's Metal backend (its shaders embedded, so the model runs on the Mac's GPU); Windows x86_64 (MSVC) and ARM64 (clang-cl and Ninja from Visual Studio, since ggml's ARM CPU backend needs `GGML_NATIVE` under MSVC proper). The workflow checks the engine is in each binary (and that the macOS slices link Metal), checks no runner path (the checkout, the cargo registry, the home folder) is in it, and runs clippy with the feature. `scripts/dist-linux.sh`, `scripts/dist-macos.sh` and `scripts/dist-windows.ps1` take `BRAGI_FEATURES` (default `on-device`; empty, or `none` on Windows, builds without); llama.cpp's `__FILE__` paths are remapped (`-ffile-prefix-map`, `/d1trimfile` for MSVC, `-fmacro-prefix-map` for clang-cl). bragi-core's new `build.rs` links clang's runtime (`libclang_rt.osx`/`ios`) on Apple targets with the feature, for the `@available` checks in llama.cpp's Metal code. The deb and rpm packages depend on libstdc++.
+- The Android and iOS apps have the on-device model's engine: the Flutter build hook (`app/hook/build.dart`) builds the bridge with `on-device` for phones (other Flutter targets don't; the `on_device` user-define overrides it), with llama.cpp from Flutter's own NDK and minimum API on Android and the static libc++ (a Flutter apk ships no `libc++_shared.so`), and Metal on iOS. The Release workflow checks every apk's and the ipa's bridge has the engine, needs no `libc++_shared.so` (Android) or links Metal (iOS), and has no runner path. New app dependency `code_assets` (for the hook).
+
+### Fixed
+
+- The phone apps' Rust bridge no longer contains build paths: the hook now remaps them itself (`--remap-path-prefix`, `-ffile-prefix-map`), because the `RUSTFLAGS` in `dist-android.sh`/`dist-ios.sh` never reached the hook's trimmed environment.
+
+## [0.16.1] - 2026-11-27
+
+### Fixed
+
+- The release builds of 0.16.0 failed, so it shipped no files; 0.16.1 is the same app with the builds fixed: the terminal-only `bragi` (the Linux `bragi-tui` packages, the BSDs) compiles again, the iOS app builds with Xcode 26 (video_player_avfoundation 2.12.5 needs the iOS 26 SDK), and the macOS dmg is sized from the app so it no longer runs out of space.
+
+## [0.16.0] - 2026-11-27
+
+### Added
+
+- The optional on-device model (B4): Settings → **On-device model** in the desktop and the Flutter app, and `/on-device [on|off|use ID|get ID|stop|remove ID]` in the terminal app. Off by default, per device (`on-device.json`). Turning it on downloads nothing: each model (weirdnet-model's catalog: Gemma 4 E2B on phones, E4B elsewhere) downloads only after its consent card (what, how big, from where, where it is saved and the free disk) gets an OK, into `<data dir>/models`, resuming a stopped download and checking the SHA-256. A downloaded, chosen model shows in the target picker as **On this device**; chats bound to it run in-process (text only) with stop, and a chat or completion for the pool falls back to it when no node and no fallback endpoint can answer. `bragi mcp` takes `endpoint: "device"`. The engine (llama.cpp through weirdnet-model's `llama` feature) is in builds with the new `on-device` Cargo feature of bragi-core, bragi-desktop, bragi-tui and bragi-bridge; without it the setting says the build has no on-device engine.
+- Stored clips, polish (LF-43): the Flutter app's Settings → Video → **Play clips on all my devices** switch (bridge `video_store_clip`, `set_video_store_clip`, `video_stored_clip_max_mib`). The copies played from `<data dir>/clips` are cleaned up: deleting a message or a conversation removes its copies, Clear all history empties the folder, and each start drops copies not played for 30 days, half-written ones and then the least recently played until the folder is under 1 GiB (a copy is written again from its message when played).
+- Video follow-ups (LF-43): the desktop player's **Fullscreen** (the picture and controls fill the window; Escape or **Exit fullscreen** comes back, and the window leaves fullscreen only if the player put it there). Opt-in **stored clips**: with Settings → Video → **Play clips on all my devices** in the desktop or `/store-clips on` in the terminal app (this device's `video-prefs.json`, `video.store_clip`), a clip of up to 25 MiB is copied into its message, syncs with it and is deleted with it, so linked devices play it without the original (the copy is checked against its BLAKE3 hash and written to `<data dir>/clips`; it is never sent to a model). An LGPL ffmpeg for the bundles: `scripts/build-ffmpeg.sh` builds FFmpeg 9.0.2 from the pinned, checksummed tarball with `--disable-gpl --disable-nonfree` and only what Bragi runs; the Linux tarballs, the macOS app (`Contents/Helpers`, which Bragi now searches) and the Windows zip and installer carry it when `BRAGI_FFMPEG_DIR` (or `dist/ffmpeg/<triple>`) has a build. The deb and rpm packages recommend the distro's ffmpeg, the Arch package lists it in `optdepends`, and the Nix package uses nixpkgs' `ffmpeg-headless`. New `THIRD_PARTY_NOTICES.md` with the LGPL notice, source and exact configure line, shipped in every package.
+- The VS Code extension does the rest of what the apps do with a chat (LF-40): files, the selection, images and sound attached in the panel (`/v1/code/chat` takes `attachments`); reactions and deleting a message with undo; opening a chat from history and chat folders; and showing a link code for another device. New `bragi serve` routes: `GET /v1/sessions/{id}`, `…/messages/{id}/react`, `DELETE …/messages/{id}`, `/v1/undo`, `/v1/folders…`, `/v1/sessions/{id}/folder`, `/v1/link/offer…`. `docs/design/extension-parity.md` has nothing left open.
+- Agent mode and outside MCP servers in the VS Code extension (LF-40): `bragi serve` manages the MCP servers (`GET|POST /v1/mcp-servers`, `PUT|DELETE /v1/mcp-servers/{id}`, `…/enabled`, `…/test`, `…/always-allow`; secrets go in once and never come back) and answers approval cards (`POST /v1/agent/approve`); `/v1/code/chat` takes `agent` and `folder`, and its approval events say whether "always allow" applies. The extension adds a server's scope, edit, test and taking back "always allow", and the chat panel's **Agent** switch with approval cards (allow once, for this task, always, deny).
+- Video in the phone app (LF-43, V3): attach a clip from the gallery or files with the video button; the limits chip under the composer opens a sheet for this device's override. On Android and iOS the platform decodes the frames Bragi plans for the model (no ffmpeg on phones; no sound from phone clips yet); a Flutter build on a computer uses ffmpeg. The message shows a video card that plays the clip inline (Play/Pause, a seek bar, elapsed / total, Mute) with the frames the model saw beneath it (tap one to play from there), and otherwise says why and offers **Open in system player**. A clip and an audio file never play at once, and leaving the chat stops it. New dependency: `video_player`.
+- Video in the VS Code extension (LF-43, V2): attach a clip from the chat panel (**Video…**, the Explorer's context menu, a drop, or **Bragi: Attach Video to Chat…**) on the Bragi target; `bragi serve` samples it with the same limits and override as the app (`video` on `POST /v1/code/chat`, which streams a `video` event with the frames; `POST /v1/video/limits` and `/v1/video/limits/set`). The panel shows the limits chip with **Limits…** for the override, plays the clip with the webview's `<video>` (mp4, m4v, mov, webm, ogv) with the frames the model saw beneath it, and otherwise says why and offers **Open in system player**.
+- Video player, V2 slice 2 (LF-43): the desktop plays an attached clip inline (ffmpeg decodes up to 15 fps at up to 960 px; the picture follows the sound, or a silent clock, and drops frames that come late), with Play/Pause, a seek bar, elapsed / total, Mute and the frames the model saw (click one to play from there). When it can't play inline (no ffmpeg, the clip isn't on this device, ffmpeg can't read it, or decoding falls behind) the card says why and offers **Open in system player**. A clip and an audio file never play at once. The terminal app shows a video bubble (`video  clip.mp4  0:42  12 frames  sound sent`) and adds `/frames` (the times and labels of the frames sent) and `/play` (the system player). The original clip is remembered by its path when `keep_original` is on, so playing works on the device that attached it.
+- Video, V2 slice 1 (LF-43): a clip is sampled off the UI thread, sized from the endpoint's `/v1/models` limits when the chat goes to an endpoint. Each model's video limits show in a chip (`video ready (…)` or `video needs image cost: set limits for MODEL`), and this device's override is set with `/video-limits key=value …` / `/video-limits clear` in the terminal app or the Limits editor in the desktop composer (keys `context`, `image_tokens`, `image_patch`, `image_edge`, `max_images`, `audio_seconds`, `audio_tokens_per_minute`, `max_request_bytes`); it fills what isn't reported and only tightens what is, and says which values it ignored.
+- `bragi mcp`: `bragi_video_probe` (length, size, frame rate, sound) and `bragi_video_frames` (frames as images, each after a `[mm:ss.s]` text block, times in `structuredContent`; a `count` of 1 to 64 or sized for `model`), and a `video` input on `bragi_chat`. Clips inside the project root or as base64 `data:` URLs.
+- Bragi starts stdio MCP servers with a 64 MiB line cap (weirdnet-mcp's default is 4 MiB), so tool results with many images arrive. weirdnet-mcp 0.6.1 → 0.6.2.
+- Video attachments, phase 1 (LF-43): `/attach clip.mp4` in the terminal app and the desktop's attach box sample the clip with ffmpeg into timestamped frames (and the soundtrack, when the model takes audio and reports its limits) sized from the model's reported limits: the pool's catalog (context and `MediaLimits`: per-image cost or patch size, edge, images per request, audio length, request bytes; weirdnet-agent 0.5.7). The core also reads an OpenAI-compatible endpoint's `weirdnet.context`/`weirdnet.limits`/`weirdnet.max_request_bytes` from `/v1/models` (`Core::endpoint_video_limits`); the terminal app and the desktop don't use it yet. There is no default frame count: when nothing reports the limits, the attach refuses and names what is missing, and a per-model override (`video-limits.json`) can set them; it fills missing fields and can only tighten reported ones. weirdnet-agent 0.5.6 → 0.5.7, weirdnet-backends → 0.4.8. Needs `ffmpeg` and `ffprobe` (`BRAGI_FFMPEG`, beside the executable, or `PATH`). No player yet: the chat shows the first frame.
+
+### Changed
+
+- weirdnet-model 0.5.3 → 0.5.4 (additive: transcription purpose, Voxtral Mini 3B, reported model limits); Bragi's Models screen API is unchanged.
+
+## [0.15.1] - 2026-11-26
+
+### Changed
+
+- Device sync pulls the roster, conversations and wake cards from each device in one session (weirdnet-sync 0.8.5 `pull_types_shared`: one hello and roster catch-up instead of one per type). A type a device refuses fails alone; works with devices on 0.7.1 to 0.8.4. weirdnet-sync 0.8.4 → 0.8.5.
+
+## [0.15.0] - 2026-11-26
+
+### Added
+
+- Wake-ups (B4, weirdnet-push 0.1.1): each device makes a wake handle and key and shares them, sealed as `bragi.wake`, only with your linked devices (never with cert-only servers). A wake carries no message content, and stale or repeated wakes are refused. Settings, Wake-ups: on by default with an off switch (off withdraws the card and forgets the key). "Wake through your relay" is opt-in and off by default: it keeps a connection to your home relay on `/weirdnet/wake/1` so linked devices can wake this one without Google or Apple push, and it asks first because it uses more battery. On Android it runs as a foreground service with a quiet notification, so F-Droid builds can be woken too. In the desktop window, the Android app and `bragi-tui wake [status|on|off|relay on|off]`. APNs and FCM delivery are not wired yet.
+- An F-Droid build recipe that passes `fdroid lint`, with the store text and icon in fastlane metadata. F-Droid builds have no QR camera (its scanner needs Google ML Kit, which is not free software) and pair with a desktop by typed code.
+
+## [0.14.0] - 2026-11-26
+
+### Fixed
+
+- A Ymir inference server linked cert-only (`--server inference`) can read your conversations again: they are sealed under a key for conversations alone while such a server is linked, and chats from before the link are re-sealed for it after a sync pass that reached every device (and moved back once no such server is left). Every Bragi device that shares conversations with one needs this release.
+
+### Changed
+
+- weirdnet-sync 0.8.4, weirdnet-net 0.8.3, weirdnet-agent 0.5.6 and weirdnet-backends 0.4.7.
+
+## [0.13.0] - 2026-11-26
+
+### Added
+
+- A Training view on the Models screen, in both shells (desktop: a Training toggle; Flutter: the Training button): each of your Ymir model nodes' training runs (status, base, adapter, dataset and its license, loss) and resumable jobs (state, attempt, last checkpoint), and the versioned rollouts on your inference nodes with each version's share of new conversations, which one is the canary and the run that trained it. A read only; it needs Ymir 0.16.0 (`/ymir/train-status/1`) on the model nodes, and devices without it are counted, not shown. `Core::training_overview` and `bragi_core::models::training` in the core, `training_overview` in the bridge.
+
+## [0.12.0] - 2026-11-25
+
+### Added
+
+- The Flutter app uploads a model from this device to one of your model nodes, like the desktop dialog (Models, then Upload a model): the file is read and hashed first, then sent with its name, license, the base for an adapter, whether the node keeps it after a restart (`node.toml`), copies to other nodes and an optional rollout on an inference node with its share of new conversations in percent (presets or typed, 0 to 100). Progress with Cancel; sending it again resumes, and the Models screen lists unfinished uploads with Resume and Forget. A phone often can't hold a multi-GB model, so the dialog also shows the same upload as a `ymirctl models upload` command for a computer that has the file (it warns above 4 GB on a phone). Bridge: `models_inspect_upload`, `models_upload`, `upload_command`, `models_pending_uploads`, `models_forget_upload`, `models_inference_nodes`, `upload_percent_presets` and the `uploaded` event; `UploadSpec::ymirctl_command` in `bragi-core`.
+
+## [0.11.0] - 2026-11-25
+
+### Added
+
+- The model picker (desktop and terminal) tags a model you uploaded or trained with where it came from and its license (`upload, MIT`, `train`), straight from the pool catalog, without asking each node (Ymir's model-upload U8; needs Ymir 0.15.3 on the inference node, which fills catalog/1's `origin` and `license`). Hub models carry no tag, as on the Models screen. `ModelInfo.origin`, `license` and `origin_tag()` in `bragi-core`.
+
+### Changed
+
+- weirdnet-agent 0.5.4 and weirdnet-backends 0.4.5.
+
+## [0.10.0] - 2026-11-25
+
+### Changed
+
+- The desktop Upload dialog's rollout share is a percentage now (Ymir's decision 8, 2026-11-25; needs Ymir 0.15.0 on the inference node): presets 0, 1, 5, 10, 20, 50 and 100%, or any whole percentage from 0 to 100 typed in. It replaces the 0/1/5/10 weight choice. The upload is added at weight 0, then given exactly that share; the other versions share the rest. An inference node on an older Ymir keeps it at weight 0 and the dialog says why and shows the `ymirctl` commands. `RolloutAsk.percent` (was `weight`; unfinished uploads saved by 0.8.0 and 0.9.0 still read).
+- Copying an upload on to other nodes: a node that can't copy it from the node it went to (it can't reach that node, or runs an older Ymir) now gets the file from this device instead, as `ymirctl models upload --node all` does, and its result line says so. A node that refuses (no space, a name in use) is still reported as it is.
+
+## [0.9.0] - 2026-11-25
+
+### Added
+
+- Copy an upload on to other model nodes (Ymir's model-upload plan, U6; needs Ymir 0.14.0 on them): the desktop Upload dialog has "Also copy to" for the other ready nodes. The file is sent once from this device; the others copy it from the node it went to, node to node, and each saves it in its own `node.toml` (unless "Keep it" is off). A node without room after what it keeps free is left out before anything is copied, and the result says so per node. `UploadSpec.copy_to` and `UploadedView.copies` in `bragi-core`.
+
+## [0.8.0] - 2026-11-25
+
+### Added
+
+- Add an upload to a rollout (Ymir's model-upload plan, U4 follow-up; needs Ymir 0.13.0 on the inference node): the desktop Upload dialog takes an optional rollout name, the inference node that runs the rollout and a canary weight (0, 1, 5 or 10%). After the upload, Bragi adds the model as the rollout's next version over Ymir's `/ymir/rollouts/1`, saved in that node's `node.toml`, and shows the result. Raising a version above 10% stays with `ymirctl models rollout weight --eval`. If the node refuses or runs an older Ymir, the dialog says why and shows the `ymirctl` command instead. `bragi-core` has a small, temporary copy of the rollouts wire types (`models/ymir_rollouts.rs`), and the demo nodes answer rollouts too.
+
+## [0.7.0] - 2026-11-25
+
+### Added
+
+- Upload a model from this device (Ymir's model-upload plan, U4; needs Ymir 0.12.0 on the model node): the desktop Models screen has an Upload dialog for a GGUF model or LoRA adapter. It shows what the file is before anything is sent (model or adapter, format, architecture, size), then takes the node, the name, an optional license, an adapter's base (one the node serves) and whether to keep it in the node's `node.toml` (on by default). Progress shows with Cancel; the node keeps what was sent, and the screen lists unfinished uploads with Resume and Forget, also after Bragi restarts. The node's refusals are shown with what to do: no space left after the free space its owner keeps (`upload_keep_free`), a name in use, an adapter for a base it doesn't serve, a Ymir too old to take uploads. An adapter for llama.cpp says it is used from the base's next start. The result shows the `ymirctl` commands that add it to a rollout. `bragi-core` has the logic (`Core::models_inspect_upload`, `models_upload`, `models_pending_uploads`, `models_forget_upload`) and the bridge passes the new event through; the Flutter dialog comes later.
+
+### Changed
+
+- `weirdnet-agent` 0.5.2, `weirdnet-backends` 0.4.4 and `weirdnet-model` 0.5.3. A node's stored models now carry their origin, base and license.
+
 ## [0.6.0] - 2026-11-24
 
 ### Added

@@ -8,6 +8,8 @@
 
 import 'api/bragi.dart';
 import 'api/code.dart';
+import 'api/on_device.dart';
+import 'api/video.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -70,6 +72,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EndpointForm dco_decode_box_autoadd_endpoint_form(dynamic raw);
 
   @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
@@ -101,6 +106,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UploadSpecView dco_decode_box_autoadd_upload_spec_view(dynamic raw);
+
+  @protected
+  UploadedResultView dco_decode_box_autoadd_uploaded_result_view(dynamic raw);
+
+  @protected
+  VideoInfoView dco_decode_box_autoadd_video_info_view(dynamic raw);
+
+  @protected
+  VideoProbeView dco_decode_box_autoadd_video_probe_view(dynamic raw);
 
   @protected
   ChatEventView dco_decode_chat_event_view(dynamic raw);
@@ -140,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EntryView dco_decode_entry_view(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -214,16 +234,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MessageView> dco_decode_list_message_view(dynamic raw);
 
   @protected
+  List<ModelNodeView> dco_decode_list_model_node_view(dynamic raw);
+
+  @protected
   List<ModelView> dco_decode_list_model_view(dynamic raw);
 
   @protected
   List<NodeModelsView> dco_decode_list_node_models_view(dynamic raw);
 
   @protected
+  List<NodeTrainingView> dco_decode_list_node_training_view(dynamic raw);
+
+  @protected
   List<NotificationView> dco_decode_list_notification_view(dynamic raw);
 
   @protected
+  List<OnDeviceModelView> dco_decode_list_on_device_model_view(dynamic raw);
+
+  @protected
+  List<PendingUploadView> dco_decode_list_pending_upload_view(dynamic raw);
+
+  @protected
   List<PoolView> dco_decode_list_pool_view(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
+  Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -244,6 +282,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RoleInfoView> dco_decode_list_role_info_view(dynamic raw);
 
   @protected
+  List<RolloutVersionView> dco_decode_list_rollout_version_view(dynamic raw);
+
+  @protected
+  List<RolloutView> dco_decode_list_rollout_view(dynamic raw);
+
+  @protected
   List<RootView> dco_decode_list_root_view(dynamic raw);
 
   @protected
@@ -260,6 +304,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ThemeRowView> dco_decode_list_theme_row_view(dynamic raw);
+
+  @protected
+  List<TrainingJobView> dco_decode_list_training_job_view(dynamic raw);
+
+  @protected
+  List<TrainingRunView> dco_decode_list_training_run_view(dynamic raw);
+
+  @protected
+  List<UploadCopyView> dco_decode_list_upload_copy_view(dynamic raw);
+
+  @protected
+  List<VideoFrameIn> dco_decode_list_video_frame_in(dynamic raw);
+
+  @protected
+  List<VideoFrameView> dco_decode_list_video_frame_view(dynamic raw);
+
+  @protected
+  List<WakeableView> dco_decode_list_wakeable_view(dynamic raw);
 
   @protected
   MessageView dco_decode_message_view(dynamic raw);
@@ -280,7 +342,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NodeModelsView dco_decode_node_models_view(dynamic raw);
 
   @protected
+  NodeTrainingView dco_decode_node_training_view(dynamic raw);
+
+  @protected
   NotificationView dco_decode_notification_view(dynamic raw);
+
+  @protected
+  OnDeviceModelView dco_decode_on_device_model_view(dynamic raw);
+
+  @protected
+  OnDeviceView dco_decode_on_device_view(dynamic raw);
 
   @protected
   OpenedView dco_decode_opened_view(dynamic raw);
@@ -293,6 +364,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContextView? dco_decode_opt_box_autoadd_context_view(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
@@ -328,10 +402,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UploadedResultView? dco_decode_opt_box_autoadd_uploaded_result_view(
+    dynamic raw,
+  );
+
+  @protected
+  VideoInfoView? dco_decode_opt_box_autoadd_video_info_view(dynamic raw);
+
+  @protected
   PairView dco_decode_pair_view(dynamic raw);
 
   @protected
   PaletteView dco_decode_palette_view(dynamic raw);
+
+  @protected
+  PendingUploadView dco_decode_pending_upload_view(dynamic raw);
 
   @protected
   PoolView dco_decode_pool_view(dynamic raw);
@@ -353,6 +438,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RoleInfoView dco_decode_role_info_view(dynamic raw);
+
+  @protected
+  RolloutVersionView dco_decode_rollout_version_view(dynamic raw);
+
+  @protected
+  RolloutView dco_decode_rollout_view(dynamic raw);
 
   @protected
   RootView dco_decode_root_view(dynamic raw);
@@ -385,6 +476,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ThemeRowView dco_decode_theme_row_view(dynamic raw);
 
   @protected
+  TrainingJobView dco_decode_training_job_view(dynamic raw);
+
+  @protected
+  TrainingOverviewView dco_decode_training_overview_view(dynamic raw);
+
+  @protected
+  TrainingRunView dco_decode_training_run_view(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -395,6 +495,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UploadCopyView dco_decode_upload_copy_view(dynamic raw);
+
+  @protected
+  UploadPreviewView dco_decode_upload_preview_view(dynamic raw);
+
+  @protected
+  UploadSpecView dco_decode_upload_spec_view(dynamic raw);
+
+  @protected
+  UploadedResultView dco_decode_uploaded_result_view(dynamic raw);
+
+  @protected
+  VideoFrameIn dco_decode_video_frame_in(dynamic raw);
+
+  @protected
+  VideoFramePlanView dco_decode_video_frame_plan_view(dynamic raw);
+
+  @protected
+  VideoFrameView dco_decode_video_frame_view(dynamic raw);
+
+  @protected
+  VideoInfoView dco_decode_video_info_view(dynamic raw);
+
+  @protected
+  VideoLimitsView dco_decode_video_limits_view(dynamic raw);
+
+  @protected
+  VideoProbeView dco_decode_video_probe_view(dynamic raw);
+
+  @protected
+  WakeView dco_decode_wake_view(dynamic raw);
+
+  @protected
+  WakeableView dco_decode_wakeable_view(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -446,6 +582,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
@@ -481,6 +620,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UploadSpecView sse_decode_box_autoadd_upload_spec_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UploadedResultView sse_decode_box_autoadd_uploaded_result_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoInfoView sse_decode_box_autoadd_video_info_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoProbeView sse_decode_box_autoadd_video_probe_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChatEventView sse_decode_chat_event_view(SseDeserializer deserializer);
@@ -520,6 +679,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EntryView sse_decode_entry_view(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -604,10 +766,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MessageView> sse_decode_list_message_view(SseDeserializer deserializer);
 
   @protected
+  List<ModelNodeView> sse_decode_list_model_node_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ModelView> sse_decode_list_model_view(SseDeserializer deserializer);
 
   @protected
   List<NodeModelsView> sse_decode_list_node_models_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<NodeTrainingView> sse_decode_list_node_training_view(
     SseDeserializer deserializer,
   );
 
@@ -617,7 +789,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<OnDeviceModelView> sse_decode_list_on_device_model_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PendingUploadView> sse_decode_list_pending_upload_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PoolView> sse_decode_list_pool_view(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -644,6 +832,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RolloutVersionView> sse_decode_list_rollout_version_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RolloutView> sse_decode_list_rollout_view(SseDeserializer deserializer);
+
+  @protected
   List<RootView> sse_decode_list_root_view(SseDeserializer deserializer);
 
   @protected
@@ -666,6 +862,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TrainingJobView> sse_decode_list_training_job_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TrainingRunView> sse_decode_list_training_run_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UploadCopyView> sse_decode_list_upload_copy_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<VideoFrameIn> sse_decode_list_video_frame_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<VideoFrameView> sse_decode_list_video_frame_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WakeableView> sse_decode_list_wakeable_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MessageView sse_decode_message_view(SseDeserializer deserializer);
 
   @protected
@@ -684,7 +910,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NodeModelsView sse_decode_node_models_view(SseDeserializer deserializer);
 
   @protected
+  NodeTrainingView sse_decode_node_training_view(SseDeserializer deserializer);
+
+  @protected
   NotificationView sse_decode_notification_view(SseDeserializer deserializer);
+
+  @protected
+  OnDeviceModelView sse_decode_on_device_model_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OnDeviceView sse_decode_on_device_view(SseDeserializer deserializer);
 
   @protected
   OpenedView sse_decode_opened_view(SseDeserializer deserializer);
@@ -699,6 +936,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ContextView? sse_decode_opt_box_autoadd_context_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
@@ -744,10 +984,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  UploadedResultView? sse_decode_opt_box_autoadd_uploaded_result_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoInfoView? sse_decode_opt_box_autoadd_video_info_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PairView sse_decode_pair_view(SseDeserializer deserializer);
 
   @protected
   PaletteView sse_decode_palette_view(SseDeserializer deserializer);
+
+  @protected
+  PendingUploadView sse_decode_pending_upload_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PoolView sse_decode_pool_view(SseDeserializer deserializer);
@@ -769,6 +1024,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RoleInfoView sse_decode_role_info_view(SseDeserializer deserializer);
+
+  @protected
+  RolloutVersionView sse_decode_rollout_version_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RolloutView sse_decode_rollout_view(SseDeserializer deserializer);
 
   @protected
   RootView sse_decode_root_view(SseDeserializer deserializer);
@@ -801,6 +1064,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ThemeRowView sse_decode_theme_row_view(SseDeserializer deserializer);
 
   @protected
+  TrainingJobView sse_decode_training_job_view(SseDeserializer deserializer);
+
+  @protected
+  TrainingOverviewView sse_decode_training_overview_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrainingRunView sse_decode_training_run_view(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
@@ -811,6 +1085,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UploadCopyView sse_decode_upload_copy_view(SseDeserializer deserializer);
+
+  @protected
+  UploadPreviewView sse_decode_upload_preview_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UploadSpecView sse_decode_upload_spec_view(SseDeserializer deserializer);
+
+  @protected
+  UploadedResultView sse_decode_uploaded_result_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoFrameIn sse_decode_video_frame_in(SseDeserializer deserializer);
+
+  @protected
+  VideoFramePlanView sse_decode_video_frame_plan_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoFrameView sse_decode_video_frame_view(SseDeserializer deserializer);
+
+  @protected
+  VideoInfoView sse_decode_video_info_view(SseDeserializer deserializer);
+
+  @protected
+  VideoLimitsView sse_decode_video_limits_view(SseDeserializer deserializer);
+
+  @protected
+  VideoProbeView sse_decode_video_probe_view(SseDeserializer deserializer);
+
+  @protected
+  WakeView sse_decode_wake_view(SseDeserializer deserializer);
+
+  @protected
+  WakeableView sse_decode_wakeable_view(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -876,6 +1192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -930,6 +1249,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_upload_spec_view(
+    UploadSpecView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_uploaded_result_view(
+    UploadedResultView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_video_info_view(
+    VideoInfoView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_video_probe_view(
+    VideoProbeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chat_event_view(ChatEventView self, SseSerializer serializer);
 
   @protected
@@ -976,6 +1319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_entry_view(EntryView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -1080,6 +1426,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_model_node_view(
+    List<ModelNodeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_model_view(
     List<ModelView> self,
     SseSerializer serializer,
@@ -1092,13 +1444,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_node_training_view(
+    List<NodeTrainingView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_notification_view(
     List<NotificationView> self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_on_device_model_view(
+    List<OnDeviceModelView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pending_upload_view(
+    List<PendingUploadView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_pool_view(List<PoolView> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_64_strict(
+    Uint64List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
@@ -1127,6 +1509,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_role_info_view(
     List<RoleInfoView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rollout_version_view(
+    List<RolloutVersionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rollout_view(
+    List<RolloutView> self,
     SseSerializer serializer,
   );
 
@@ -1164,6 +1558,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_training_job_view(
+    List<TrainingJobView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_training_run_view(
+    List<TrainingRunView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_upload_copy_view(
+    List<UploadCopyView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_video_frame_in(
+    List<VideoFrameIn> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_video_frame_view(
+    List<VideoFrameView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wakeable_view(
+    List<WakeableView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_message_view(MessageView self, SseSerializer serializer);
 
   @protected
@@ -1188,10 +1618,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_node_training_view(
+    NodeTrainingView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_notification_view(
     NotificationView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_on_device_model_view(
+    OnDeviceModelView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_on_device_view(OnDeviceView self, SseSerializer serializer);
 
   @protected
   void sse_encode_opened_view(OpenedView self, SseSerializer serializer);
@@ -1207,6 +1652,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ContextView? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
@@ -1263,10 +1711,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_uploaded_result_view(
+    UploadedResultView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_video_info_view(
+    VideoInfoView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_pair_view(PairView self, SseSerializer serializer);
 
   @protected
   void sse_encode_palette_view(PaletteView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pending_upload_view(
+    PendingUploadView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pool_view(PoolView self, SseSerializer serializer);
@@ -1288,6 +1754,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_role_info_view(RoleInfoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rollout_version_view(
+    RolloutVersionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rollout_view(RolloutView self, SseSerializer serializer);
 
   @protected
   void sse_encode_root_view(RootView self, SseSerializer serializer);
@@ -1329,6 +1804,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_theme_row_view(ThemeRowView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_training_job_view(
+    TrainingJobView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_training_overview_view(
+    TrainingOverviewView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_training_run_view(
+    TrainingRunView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -1339,6 +1832,66 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upload_copy_view(
+    UploadCopyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_upload_preview_view(
+    UploadPreviewView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_upload_spec_view(
+    UploadSpecView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_uploaded_result_view(
+    UploadedResultView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_frame_in(VideoFrameIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_frame_plan_view(
+    VideoFramePlanView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_frame_view(
+    VideoFrameView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_info_view(VideoInfoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_limits_view(
+    VideoLimitsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_probe_view(
+    VideoProbeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wake_view(WakeView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wakeable_view(WakeableView self, SseSerializer serializer);
 }
 
 // Section: wire_class

@@ -84,8 +84,9 @@ async fn main() -> Result<()> {
     std::fs::write(work.join("bragi.accept.sas"), &check.sas)?;
     // The script compares the check code with what ymirctl shows, then lets us confirm.
     read_file(&work.join("confirm2"), "the script's go-ahead", 120).await?;
-    if std::env::var("BRAGI_E2E_CERT_ONLY").as_deref() == Ok("1") {
-        core.pair_accept_confirm_server(true, bragi_core::ServerRole::Model).await?;
+    // A server's code links cert-only by default (the seed stays here); BRAGI_E2E_FULL_IDENTITY=1 is the opt-out.
+    if std::env::var("BRAGI_E2E_FULL_IDENTITY").as_deref() == Ok("1") {
+        core.pair_accept_confirm_full(true).await?;
     } else {
         core.pair_accept_confirm(true).await?;
     }
