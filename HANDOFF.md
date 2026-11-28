@@ -2,6 +2,14 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-28 09:35 EST: v0.18.0 cut and built; publishing waits on package signing
+
+`release: v0.18.0` (`18a7f76`, tag `v0.18.0`, cut on main `1a3215e`, app `0.18.0+23`): Ymir server links are cert-only by default (`--full-identity` opts out), macOS is Apple Silicon only, weirdnet-agent 0.5.11, backends 0.4.11, model 0.5.5. The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed; main's Pages run was green on `1a3215e`, and Editor extension is green on the tag. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46148602674) passed on every job on the first run (Linux x86_64 and ARM64, macOS Apple Silicon with no Intel slice, Windows x86_64 and ARM64, Android, iOS). The 41 files were downloaded and scanned: no host names, home paths or names beyond the placeholders (`/home/user`, `/Users/user`); the only runner path is GPUI's embedded `shaders.metallib` build path in the macOS binary, as in earlier releases.
+
+**Still to do (needs the signing machine):** the six Arch `.pkg.tar.zst` files must be gpg-signed on alien-blue (key in AGENTS.md; the key never leaves it) and their `.sig` uploaded, which the release script requires before `github`; the machine was offline for an OS upgrade when this was cut. Then: `weirdnet_release.py github 0.18.0`, `assets 0.18.0`, the bragi-bin PKGBUILD and `.SRCINFO` at 0.18.0, `packaging/nix/release.json`, `taur 0.18.0` (dry run first), and the site's `latestVersion` (so the download page doesn't link to files that don't exist yet). The downloaded files are kept on the dev box in `bragi-release-0.18.0/` beside the checkout (not `dist/`).
+
+**Next:** finish the release when alien-blue is back.
+
 ## 2026-11-28 10:15 EST: Weirdnet pins bumped (merged `chore/bump-pins`)
 
 weirdnet-agent 0.5.10 → **0.5.11**, weirdnet-backends 0.4.8 → **0.4.11** (0.4.11 was published during the work; it is the placement-lease fencing release for Ymir's M6), weirdnet-model 0.5.4 → **0.5.5**. Bragi has no dependency on weirdnet-openai (the Ymir bridge's `/v1/models` is parsed by `bragi-core/src/openai.rs`, which already reads the `weirdnet.video` and `weirdnet.inputs.video` that weirdnet-openai 0.2.5 reports), so there is nothing to bump there; the video design note and a doc comment say so. weirdnet-sync 0.8.5, weirdnet-net =0.8.3, device-link 0.4.2 and themes 0.2.0 were already current. No Rust or Dart source changed.
