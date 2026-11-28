@@ -47,12 +47,12 @@ final List<_Row> _rows = [
         'arguments is the terminal app, bragi desktop opens the window.',
   ),
   (
-    'macOS (Apple silicon and Intel)',
+    'macOS (Apple silicon)',
     'Desktop, GPUI',
     [
-      ('dmg', 'bragi-$latestVersion-universal-apple-darwin.dmg'),
-      ('zip', 'bragi-$latestVersion-universal-apple-darwin.zip'),
-      ('binary, tar.gz', 'bragi-$latestVersion-universal-apple-darwin.tar.gz'),
+      ('dmg', 'bragi-$latestVersion-aarch64-apple-darwin.dmg'),
+      ('zip', 'bragi-$latestVersion-aarch64-apple-darwin.zip'),
+      ('binary, tar.gz', 'bragi-$latestVersion-aarch64-apple-darwin.tar.gz'),
     ],
     'Not notarized: the first time, right-click Bragi and choose Open.',
   ),

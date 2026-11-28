@@ -2,6 +2,15 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-28 09:30 EST: macOS is Apple Silicon only (merged `chore/macos-apple-silicon-only`)
+
+The shared [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md) (2026-11-27) drops Intel and universal macOS at each project's next release, and weirdnet-project-helpers 0.4.2's `validate` refuses them. Done for Bragi:
+- [release.yml](.github/workflows/release.yml): the macOS job builds `aarch64-apple-darwin` only (one ffmpeg, no `lipo` join), checks the on-device engine, Metal and runner paths on that binary, and uploads `bragi-macos-aarch64`.
+- [scripts/dist-macos.sh](scripts/dist-macos.sh) makes `bragi-VERSION-aarch64-apple-darwin.zip`, `.dmg` and `.tar.gz` (was `universal`); [release.toml](release.toml) lists `aarch64` and those assets; the site's download page says "Apple silicon"; [docs/RELEASES.md](docs/RELEASES.md), the video design note, `build-ffmpeg.sh` and the CHANGELOG (Removed) match. Earlier releases keep their universal files.
+- Checks: `weirdnet_release.py validate` ok (helpers 0.4.2), `check_links.py` ok, `bash -n` on the script. No Rust or Dart changed. The macOS job itself runs only on the next release tag (not run here).
+
+**Next:** the pin bumps, then the release (its macOS job is the first one without Intel).
+
 ## 2026-11-28 08:45 EST: cert-only is the default for Ymir server links (merged `feat/cert-only-default`)
 
 m3talsmith approved this on 11-24: linking a Ymir server is cert-only by default, with an explicit full-identity opt-out. The branch (started 11-24 as WIP `0a5768f`) is finished and has `origin/main` merged in (a merge commit, no rebase; one conflict in `crates/bragi-tui/src/cli.rs`, where the new `wake` command and the `--full-identity` link arguments both landed).
