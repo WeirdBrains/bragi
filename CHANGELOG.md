@@ -17,6 +17,7 @@ All notable changes to Bragi are listed here. The format follows
 ### Changed
 
 - A Ymir server's link code (`weirdnet-ymir://link/…`) is now linked cert-only by default, in every app: the server gets a certificate and a service grant (as an inference node; `bragi-tui link CODE --server model` for a model-only node) and never your identity seed. `bragi-tui link CODE --full-identity` opts out and sends the seed. A Ymir older than 0.8.0 can't take a cert-only link; the link fails and keeps nothing.
+- weirdnet-agent 0.5.11, weirdnet-backends 0.4.11 and weirdnet-model 0.5.5 (the Ymir fencing and speech fixes, and the Transcribe/Voxtral additions; nothing in Bragi's behavior changes).
 - weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video` and the video limits). An endpoint's HTTP 413 now says the request is too large.
 
 ## [0.17.0] - 2026-11-27
