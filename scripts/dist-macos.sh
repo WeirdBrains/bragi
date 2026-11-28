@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Release build of the macOS desktop shell into dist/: a universal (arm64 + x86_64) Bragi.app in
-# bragi-VER-universal-apple-darwin.zip and .dmg, and the bare universal binaries (bragi and the
+# Release build of the macOS desktop shell into dist/ (Apple Silicon only, aarch64): Bragi.app in
+# bragi-VER-aarch64-apple-darwin.zip and .dmg, and the bare binaries (bragi and the
 # terminal app: `bragi` runs it, `bragi desktop` opens the window; bragi-tui is a symlink to bragi) in .tar.gz.
 # The app is ad-hoc signed (codesign -s -), not Developer ID signed or notarized: Gatekeeper asks
 # the first time (right-click, Open). Build paths are remapped out of the binary.
-# With BRAGI_FFMPEG_DIR (universal ffmpeg and ffprobe from scripts/build-ffmpeg.sh, built per arch with
-# FFMPEG_CROSS and joined with lipo), they go in Bragi.app/Contents/Helpers, signed with the app, and
+# With BRAGI_FFMPEG_DIR (arm64 ffmpeg and ffprobe from scripts/build-ffmpeg.sh), they go in
+# Bragi.app/Contents/Helpers, signed with the app, and
 # beside bragi in the tarball; Bragi finds them there before PATH.
 # Cargo features: BRAGI_FEATURES (default `on-device`, the optional on-device model's llama.cpp engine, B4)
-# goes into both slices; BRAGI_FEATURES= builds without. llama.cpp is built for a generic CPU of each arch
+# goes into the build; BRAGI_FEATURES= builds without. llama.cpp is built for a generic arm64 CPU
 # (GGML_NATIVE=OFF) with its Metal backend, whose shaders are embedded in the binary (GGML_METAL_EMBED_LIBRARY),
 # so the model runs on the GPU of any Mac with Metal and on the CPU otherwise.
 set -euo pipefail
@@ -23,13 +23,12 @@ export CFLAGS="${CFLAGS:-} $prefix_maps" CXXFLAGS="${CXXFLAGS:-} $prefix_maps"
 features="${BRAGI_FEATURES-on-device}"
 feature_args=()
 [[ -n "$features" ]] && feature_args=(--features "$features")
-for t in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo build --release --locked -p bragi-desktop --target "$t" ${feature_args[@]+"${feature_args[@]}"}
-done
-name="bragi-$ver-universal-apple-darwin"
+t=aarch64-apple-darwin
+cargo build --release --locked -p bragi-desktop --target "$t" ${feature_args[@]+"${feature_args[@]}"}
+name="bragi-$ver-aarch64-apple-darwin"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-lipo -create -output "$stage/bragi" "$target_dir/aarch64-apple-darwin/release/bragi" "$target_dir/x86_64-apple-darwin/release/bragi"
+cp "$target_dir/$t/release/bragi" "$stage/bragi"
 lipo -info "$stage/bragi"
 app="$stage/app/Bragi.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

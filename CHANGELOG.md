@@ -10,6 +10,10 @@ All notable changes to Bragi are listed here. The format follows
 
 - Native video (V4): a clip goes whole, as one `video_url` part, to a model that reads video (catalog/1 `inputs.video` from weirdnet-agent 0.5.10, or an endpoint's `/v1/models` `weirdnet.video`) when it fits every limit the model reports: `video_max_seconds`, `video_max_bytes` and the request size (an endpoint's `max_request_bytes`, or the pool's link limit). A missing limit, a trimmed range, a clip not kept on the device or a model without video sends the frames as before, and so does a server that turns the clip down (the frames hint, a 413), once, saying so. The attach chip and the bubble say "whole clip (12.5 MiB)" or "6 frames" in every shell; the limits chip says how long and large a whole clip may be; the per-model override takes `video_seconds`, `video_bytes` and `video_frames_per_minute`. Later turns send the earlier clip's frames, never the clip again.
 
+### Removed
+
+- Intel (x86_64) macOS: the macOS release is Apple Silicon only (`bragi-VERSION-aarch64-apple-darwin.zip`, `.dmg` and `.tar.gz`), no longer a universal build (the shared release rules dropped Intel Macs on 2026-11-27). Earlier releases keep their universal files.
+
 ### Changed
 
 - A Ymir server's link code (`weirdnet-ymir://link/…`) is now linked cert-only by default, in every app: the server gets a certificate and a service grant (as an inference node; `bragi-tui link CODE --server model` for a model-only node) and never your identity seed. `bragi-tui link CODE --full-identity` opts out and sends the seed. A Ymir older than 0.8.0 can't take a cert-only link; the link fails and keeps nothing.
