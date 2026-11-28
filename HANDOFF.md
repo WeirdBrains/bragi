@@ -2,6 +2,16 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-28 10:15 EST: Weirdnet pins bumped (merged `chore/bump-pins`)
+
+weirdnet-agent 0.5.10 → **0.5.11**, weirdnet-backends 0.4.8 → **0.4.11** (0.4.11 was published during the work; it is the placement-lease fencing release for Ymir's M6), weirdnet-model 0.5.4 → **0.5.5**. Bragi has no dependency on weirdnet-openai (the Ymir bridge's `/v1/models` is parsed by `bragi-core/src/openai.rs`, which already reads the `weirdnet.video` and `weirdnet.inputs.video` that weirdnet-openai 0.2.5 reports), so there is nothing to bump there; the video design note and a doc comment say so. weirdnet-sync 0.8.5, weirdnet-net =0.8.3, device-link 0.4.2 and themes 0.2.0 were already current. No Rust or Dart source changed.
+
+**Checks** (box, debug info off to keep the build small): `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -D warnings`, `cargo test -q --locked --workspace` (all green), the real Ymir e2e again in both modes (cert-only default and `BRAGI_E2E_FULL_IDENTITY=1`) against Ymir main's `ymird`/`ymirctl`, `flutter analyze` and `flutter test --dart-define=BRAGI_DEMO=true` against the bridge built from the branch.
+
+**The real Ymir video and speech run: not done.** It needs a Ymir pool with a vLLM model that reads video (`video = true`, vLLM only) and a speaker model, and a Bragi device the owner has linked to it (`ymirctl pool add`, then revoked after). Those nodes are on the owner's machines, on a private network the dev box can't reach, and the machine that links devices was offline for an OS upgrade. Bragi itself has no speech-out feature yet (only Ymir's bridge and `weirdnet-agent`'s `Pool::speak` do), so the speech half would call Ymir's `/v1/audio/speech` or `Pool::speak` directly. What the run needs: (1) a reachable Ymir node with a video model and a speaker, on ymird 0.23.0+ with weirdnet-backends 0.4.10+; (2) a throwaway link for a headless Bragi (like `examples/b7_real_node.rs`), revoked afterwards; (3) a short clip within the model's reported limits. Until then the whole-clip path is covered by `tests/native_video.rs` (demo node and mock bridge) only.
+
+**Next:** run it when a node is reachable; release.
+
 ## 2026-11-28 09:30 EST: macOS is Apple Silicon only (merged `chore/macos-apple-silicon-only`)
 
 The shared [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md) (2026-11-27) drops Intel and universal macOS at each project's next release, and weirdnet-project-helpers 0.4.2's `validate` refuses them. Done for Bragi:

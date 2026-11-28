@@ -132,7 +132,7 @@ pub async fn list_models(t: &Target) -> Result<Vec<String>> {
 
 /// What `model` reports in a `/v1/models` listing (`json`): `weirdnet.context` and
 /// `weirdnet.limits`, with `weirdnet.max_request_bytes` (a Ymir bridge on weirdnet-openai 0.2.4
-/// says them). Absent fields, other servers and unknown models give unknown limits, never a guess.
+/// or newer says them). Absent fields, other servers and unknown models give unknown limits, never a guess.
 pub fn parse_model_limits(json: &serde_json::Value, model: &str) -> crate::video::ModelLimits {
     let Some(w) = json
         .get("data")

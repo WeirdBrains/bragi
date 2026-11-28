@@ -323,9 +323,10 @@ Wired into the Release workflow on 2026-11-27 (`.github/workflows/release.yml`):
   whole through the pool and an endpoint, frames for each missing or exceeded limit, a trimmed range, a model without video, a clip
   that is gone or changed, the node's frames hint, an endpoint's 400 and 413), `bragi-mcp` and `bragi-serve` video tests, the bridge's
   chip label.
-- **Not yet.** No real video model has been run (a Ymir node needs weirdnet-agent 0.5.10 and an engine that takes video, Ymir
-  milestones 3 and 4); weirdnet-openai 0.2.4's `/v1/models` doesn't say `weirdnet.video` yet, so a Ymir bridge's endpoint sends frames
-  until it does. Clips over the request limit wait for content roots (LF-12).
+- **Not yet.** No real video model has been run through Ymir (a node needs an engine that takes video: vLLM with a video model, and
+  a node on weirdnet-agent 0.5.11 and weirdnet-backends 0.4.10 or newer). weirdnet-openai 0.2.5's `/v1/models` says `weirdnet.video`
+  and `weirdnet.inputs`, which `parse_model_video` already reads, so a Ymir bridge on 0.2.5 sends clips whole. Clips over the request
+  limit wait for content roots (LF-12).
 
 ### Open questions
 
