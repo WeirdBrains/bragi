@@ -12,6 +12,14 @@ Tests: a 5000-piece interleaved stream kept whole; a 40 KB thinking kept whole t
 
 **Next:** release v0.19.0.
 
+## 2026-11-29 09:28 EST: Kokoro speech through Ymir worked after alien-blue got the inference role
+
+Michael added the inference role on alien-blue and restarted ymird 0.24.0 (roles are now model, inference, and app). The pool catalog lists `kokoro-82m` as purpose `speak` (`ymirctl status`, `ymirctl models`, and `GET /v1/models` `weirdnet.purpose`). After the restart Kokoro was unloaded; `ymirctl load` refuses speakers (`use /v1/audio/speech (or ymirctl speak)`). `ymirctl speak -m kokoro-82m --voice af_heart` loaded it and wrote a valid WAV (PCM s16le, mono, 24 kHz, 3.025 s).
+
+`bragi serve` 0.18.0 was started on `127.0.0.1:4877` (already-linked "Bragi on alien-blue") and then stopped. Bragi 0.18.0 has no `/v1/audio/speech` of its own; it lists `kokoro-82m` as warm. `POST http://127.0.0.1:8484/v1/audio/speech` (same model, voice, and the earlier chat reply) also returned a valid 3.025 s WAV. Files: `/workspace/bragi-speech-run/ymirctl-speak.wav` and `bragi-path-speech.wav`. No other pool model was loaded, unloaded, or moved. Video was not run (still needs approval). Kokoro was left loaded.
+
+**Next:** video still waits on a vLLM model with `video = true` and Michael's OK.
+
 ## 2026-11-29 09:12 EST: Bragi chat through Ymir ran; Kokoro is loaded, but pool speech routing still fails
 
 The pool is on [Ymir v0.24.0](https://github.com/WeirdBrains/ymir/tree/v0.24.0). Kokoro 82M (`kokoro-82m`, Apache 2.0, llama.cpp) was pulled with `ymirctl models pull kokoro-82m --register` into this node's model store (a catalog pull cannot be aimed at another node without dropping `role = "speak"` and the projector), then loaded here. `ymirctl status` shows it ready as a speaker (54 voices, 2 languages, 24 kHz). Other models were left as they were.

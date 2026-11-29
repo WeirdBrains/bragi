@@ -1,11 +1,11 @@
 {
-  "version": "0.18.0",
+  "version": "0.19.0",
   "x86_64-linux": {
-    "url": "https://github.com/WeirdBrains/bragi/releases/download/v0.18.0/bragi-0.18.0-x86_64-unknown-linux-gnu.tar.gz",
-    "sha256": "8cb95c315939fad02c1e59c1c7f9c8678d45e714bf1107b48c3b08d607d9e05d"
+    "url": "https://github.com/WeirdBrains/bragi/releases/download/v0.19.0/bragi-0.19.0-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "658afeb7240557f1e663b1b587f95a731a5f80b862915df387e04bd25382ba0f"
   },
   "aarch64-linux": {
-    "url": "https://github.com/WeirdBrains/bragi/releases/download/v0.18.0/bragi-0.18.0-aarch64-unknown-linux-gnu.tar.gz",
-    "sha256": "54c4c8e08c85cf4526f0a48fcadb3b811f40065f3461c23bbfb27479fec020a8"
+    "url": "https://github.com/WeirdBrains/bragi/releases/download/v0.19.0/bragi-0.19.0-aarch64-unknown-linux-gnu.tar.gz",
+    "sha256": "f167d0ef226762bbaa07dc0ea91123fb2d16a6513c3320ed9d729b4639b37496"
   }
 }
