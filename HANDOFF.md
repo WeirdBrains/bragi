@@ -2,6 +2,10 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-29 07:45 EST: pool check after v0.18.0 (video and speech run not done)
+
+From alien-blue, `ymirctl` (0.20.0, same as the running ymird) shows starbase, m1 and m2 linked and connected on Weirdnet. They do not appear in `ymirctl nodes` (only alien-blue). The merged catalog has no visible video or speaker model (`gemma4-e4b` is ready somewhere; the rest are on disk). The real video and speech run needs ymird 0.23.0+ with weirdnet-backends 0.4.10+, a vLLM model with `video = true`, and a speaker; alien-blue is still on 0.20.0. No link was added, and nothing was loaded, revoked or edited.
+
 ## 2026-11-29 07:45 EST: v0.18.0 published, signed and on TAUR
 
 [v0.18.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) (`release: v0.18.0`, 18a7f76, tag `v0.18.0`, app `0.18.0+23`): the [GitHub release](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) is published, not a draft. The six Arch `.pkg.tar.zst` files were gpg-signed on alien-blue with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`; each "Good signature"; the key never left the machine) and the `.sig` files uploaded. `weirdnet_release.py github 0.18.0` and `assets 0.18.0` ok: 48 files (41 release files, `SHA256SUMS`, 6 detached signatures). This branch sets bragi-bin's PKGBUILD/.SRCINFO (`taur-srcinfo`, `taur-check` ready), Nix `release.json` and the site's `latestVersion`/`latestDate` to 0.18.0. TAUR bragi-bin 0.18.0-1 (dry-run first). The real Ymir video and speech run is next, once the pool is reachable from alien-blue.
