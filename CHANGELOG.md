@@ -6,6 +6,12 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A clip attached to a model whose video limits Bragi plans from (`/v1/code/chat` with `video.path`, and every shell's attach) no longer fails with ffmpeg's "Non full-range YUV is non-standard" message: frame times stop at the clip's last decodable frame (one frame before its end), where a seek used to find nothing. The phone plan and the frame tool stop there too.
+- The frames sampled from a clip follow the model's `video_frames_per_minute` over the clip's length (8 for a 4 s clip at 120 a minute), still within `max_images` and the context budget; 0.19.0 planned 94 for qwen3-vl-8b from the context alone.
+- When ffmpeg returns no frame at a time, the error says so ("ffmpeg returned no frame of clip.mp4 at [00:03.9]; the clip may end early or be damaged there") instead of ffmpeg's encoder message.
+
 ## [0.19.0] - 2026-11-29
 
 ### Added

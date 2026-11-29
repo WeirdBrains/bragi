@@ -168,6 +168,29 @@ async fn a_clip_on_disk_goes_with_a_code_chat_sized_by_the_limits_and_override()
     let (s, _) = call(&app, "/v1/video/limits/set", json!({ "model": model, "limits": "image_tokens=256 max_images=6" })).await;
     assert_eq!(s, StatusCode::OK);
 
+    // The 4 s clip from the qwen3-vl-8b run (24 fps): with no max_frames, the frames follow the
+    // model's 120 a minute (8, not 94 from the context) and none is after the last frame, which
+    // failed the whole attach in 0.19.0.
+    let four: bragi_serve::video::OpenClip = Arc::new(|_p: &Path| {
+        let mut src = FakeSource::new(4_000, false);
+        src.probe = bragi_core::video::Probe { duration_ms: 4_000, width: 640, height: 360, fps: Some(24.0), has_audio: false };
+        Ok(Box::new(src) as Box<dyn FrameSource + Send>)
+    });
+    let app4 = bragi_serve::router_with_clips(core.clone(), TOKEN.into(), PORT, four);
+    let (s, b) =
+        call(&app4, "/v1/video/limits/set", json!({ "model": model, "limits": "video_seconds=60 video_bytes=100000 video_frames_per_minute=120" }))
+            .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, b) = call(&app4, "/v1/code/chat", json!({ "prompt": "what happens?", "video": { "path": clip } })).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let evs = events(&b);
+    let frames = evs[1]["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 8, "{}", evs[1]);
+    assert_eq!(frames.last().unwrap()["label"], "[00:03.7]", "{}", evs[1]);
+    assert_eq!(evs[1]["whole"].as_bool(), Some(true));
+    let (s, _) = call(&app, "/v1/video/limits/set", json!({ "model": model, "limits": "image_tokens=256 max_images=6" })).await;
+    assert_eq!(s, StatusCode::OK);
+
     // Refusals: a relative path, a missing file, a range that runs backwards.
     for (video, want) in [
         (json!({ "path": "clip.mp4" }), "absolute"),
