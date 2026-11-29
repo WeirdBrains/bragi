@@ -2,13 +2,23 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-29 07:55 EST: video and speech run still not done; Ymir 0.23.0 has no speech-out or native video
+
+The latest published Ymir is now running (0.23.0, [ymir-bin 0.23.0-1](https://pkg.taur.weirdbrains.com)). The other pool nodes are linked and connected on Weirdnet, but they still do not appear in `ymirctl nodes` (only this node). The merged catalog still has no speaker and no model with `inputs.video`.
+
+Speech out (`role = "speak"`, `POST /v1/audio/speech`, `ymirctl speak`, `ymirctl models catalog` and `ymirctl models pull kokoro-82m`) and native video (`video = true` on a vLLM `[[model.local]]`) are in [Ymir v0.24.0](https://github.com/WeirdBrains/ymir/tree/v0.24.0) (tagged at 052cb79, not yet a GitHub or TAUR release). On 0.23.0, `role = "speak"` is not a supported model role, and the loopback bridge has no `/v1/audio/speech`. No model was pulled, registered or loaded, and no other model was changed.
+
+Once v0.24.0 is published and the pool is on it, the speaker to add is Kokoro 82M (`kokoro-82m`, Apache 2.0, llama.cpp, the smallest of the four catalog speakers; `ymirctl models pull kokoro-82m --register --load`). Native video needs a vLLM model with `video = true` and reported `video_max_seconds`, `video_max_bytes` and `video_frames_per_minute` (llama.cpp and MLX cannot set it). The documented example is `qwen3-vl-8b`.
+
+**Next:** publish Ymir v0.24.0, upgrade the pool, add Kokoro 82M, then retry the run.
+
 ## 2026-11-29 07:45 EST: pool check after v0.18.0 (video and speech run not done)
 
-From alien-blue, `ymirctl` (0.20.0, same as the running ymird) shows starbase, m1 and m2 linked and connected on Weirdnet. They do not appear in `ymirctl nodes` (only alien-blue). The merged catalog has no visible video or speaker model (`gemma4-e4b` is ready somewhere; the rest are on disk). The real video and speech run needs ymird 0.23.0+ with weirdnet-backends 0.4.10+, a vLLM model with `video = true`, and a speaker; alien-blue is still on 0.20.0. No link was added, and nothing was loaded, revoked or edited.
+From the node used for the run, `ymirctl` (0.20.0, same as the running ymird) shows the other pool nodes linked and connected on Weirdnet. They do not appear in `ymirctl nodes` (only this node). The merged catalog has no visible video or speaker model (`gemma4-e4b` is ready somewhere; the rest are on disk). The real video and speech run needs ymird 0.23.0+ with weirdnet-backends 0.4.10+, a vLLM model with `video = true`, and a speaker; this node was still on 0.20.0. No link was added, and nothing was loaded, revoked or edited.
 
 ## 2026-11-29 07:45 EST: v0.18.0 published, signed and on TAUR
 
-[v0.18.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) (`release: v0.18.0`, 18a7f76, tag `v0.18.0`, app `0.18.0+23`): the [GitHub release](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) is published, not a draft. The six Arch `.pkg.tar.zst` files were gpg-signed on alien-blue with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`; each "Good signature"; the key never left the machine) and the `.sig` files uploaded. `weirdnet_release.py github 0.18.0` and `assets 0.18.0` ok: 48 files (41 release files, `SHA256SUMS`, 6 detached signatures). This branch sets bragi-bin's PKGBUILD/.SRCINFO (`taur-srcinfo`, `taur-check` ready), Nix `release.json` and the site's `latestVersion`/`latestDate` to 0.18.0. TAUR bragi-bin 0.18.0-1 (dry-run first). The real Ymir video and speech run is next, once the pool is reachable from alien-blue.
+[v0.18.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) (`release: v0.18.0`, 18a7f76, tag `v0.18.0`, app `0.18.0+23`): the [GitHub release](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) is published, not a draft. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`; each "Good signature"; the key never left the machine) and the `.sig` files uploaded. `weirdnet_release.py github 0.18.0` and `assets 0.18.0` ok: 48 files (41 release files, `SHA256SUMS`, 6 detached signatures). This branch sets bragi-bin's PKGBUILD/.SRCINFO (`taur-srcinfo`, `taur-check` ready), Nix `release.json` and the site's `latestVersion`/`latestDate` to 0.18.0. TAUR bragi-bin 0.18.0-1 (dry-run first). The real Ymir video and speech run is next, once the pool is reachable.
 
 **Next:** the real Ymir video and speech run (a video model through Ymir, and `/v1/audio/speech` directly, since Bragi has no speech-out).
 
