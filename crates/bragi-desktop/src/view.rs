@@ -2846,16 +2846,26 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
     }
     step("long thought kept whole");
     shot(cx, "29-long-thought").await;
+    // Opened: the first pages in the scrolling box, with "Show more"; then "Show all". A long
+    // reasoning takes a moment to lay out in a debug build, so each shot waits for it.
     this.update(cx, |v, cx| {
         if let Some(c) = &v.current {
-            let key = (c.id.clone(), c.messages.len() - 1);
-            v.thinking_flipped.insert(key.clone());
-            v.thinking_pages.insert(key, usize::MAX);
+            v.thinking_flipped.insert((c.id.clone(), c.messages.len() - 1));
         }
         cx.notify();
     })
     .map_err(|e| e.to_string())?;
+    cx.background_executor().timer(pause * 2).await;
     shot(cx, "29-long-thought-opened").await;
+    this.update(cx, |v, cx| {
+        if let Some(c) = &v.current {
+            v.thinking_pages.insert((c.id.clone(), c.messages.len() - 1), usize::MAX);
+        }
+        cx.notify();
+    })
+    .map_err(|e| e.to_string())?;
+    cx.background_executor().timer(pause * 2).await;
+    shot(cx, "29-long-thought-all").await;
     // Delete from the history: a question and its answer (asked, then undone), a conversation
     // from the list, then everything from Settings behind the typed word.
     let target = this.read_with(cx, |v, _| v.conversations.last().map(|c| c.id.clone())).map_err(|e| e.to_string())?.ok_or("no conversations")?;
