@@ -48,6 +48,11 @@ pub struct ChatMessage {
     /// How long the model reasoned before answering, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_ms: Option<u64>,
+    /// The provider's own short summary of the reasoning, when it sent one. Shown as the folded
+    /// Thinking section's headline; `reasoning` above always holds the whole text. Absent in
+    /// records written before 0.19 and by apps that don't know it (they keep working).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_summary: Option<String>,
     pub state: MessageState,
     /// The model that answered (assistant messages).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -124,6 +129,7 @@ impl ChatMessage {
             text: text.into(),
             reasoning: String::new(),
             thinking_ms: None,
+            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,
@@ -259,6 +265,9 @@ fn to_stored(m: &ChatMessage, id: String) -> Stored {
     if let Some(ms) = m.thinking_ms {
         ext.insert("thinking_ms".into(), ms.into());
     }
+    if let Some(sum) = m.reasoning_summary.as_ref().filter(|s| !s.is_empty()) {
+        ext.insert("reasoning_summary".into(), sum.clone().into());
+    }
     if !m.reactions.is_empty() {
         ext.insert("reactions".into(), serde_json::to_value(&m.reactions).unwrap_or_default());
     }
@@ -283,6 +292,7 @@ fn from_stored(m: &Stored) -> ChatMessage {
         text,
         reasoning,
         thinking_ms: get("thinking_ms").and_then(|v| v.as_u64()),
+        reasoning_summary: get("reasoning_summary").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string),
         // Messages from apps that don't track it (Ymir's) are whole.
         state: get("state").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or(MessageState::Complete),
         model: m.model.clone(),
@@ -471,6 +481,7 @@ mod tests {
                 text: t.to_string(),
                 reasoning: String::new(),
                 thinking_ms: None,
+                reasoning_summary: None,
                 state: MessageState::Complete,
                 model: (i % 2 == 1).then(|| "alpha".to_string()),
                 node: None,
@@ -616,6 +627,39 @@ mod tests {
         let back = from_stored(&raw);
         assert_eq!((back.reasoning.as_str(), back.text.as_str()), ("hm", "391"));
     }
+
+    #[test]
+    fn long_reasoning_and_its_summary_are_kept_whole() {
+        let mut m = conv("c", &["q", "391"]).messages.remove(1);
+        m.reasoning = (0..2000).map(|i| format!("Step {i}: try the next divisor, é 中.\n\n")).collect();
+        m.reasoning_summary = Some("Tried every divisor up to 19".into());
+        let stored = to_stored(&m, "m1".into());
+        let back = from_stored(&stored);
+        assert_eq!(back.reasoning, m.reasoning, "every byte of the reasoning");
+        assert_eq!(back.reasoning_summary.as_deref(), Some("Tried every divisor up to 19"));
+        // Through the record's JSON, as another device reads it.
+        let mut json: Stored = serde_json::from_slice(&serde_json::to_vec(&stored).unwrap()).unwrap();
+        json.id = "m1".into();
+        assert_eq!(from_stored(&json), back);
+    }
+
+    #[test]
+    fn records_without_a_summary_still_read() {
+        // Written by 0.18 (no `reasoning_summary`) and by Ymir (no Bragi fields at all).
+        let old: Stored = serde_json::from_value(serde_json::json!({
+            "role": "assistant", "text": "391", "model": "m", "at_ms": 5,
+            "state": "complete", "reasoning": "17*23", "thinking_ms": 900
+        }))
+        .unwrap();
+        let back = from_stored(&old);
+        assert_eq!((back.reasoning.as_str(), back.thinking_ms, back.reasoning_summary.as_deref()), ("17*23", Some(900), None));
+        let ymir: Stored = serde_json::from_value(serde_json::json!({"role": "assistant", "text": "hi", "at_ms": 1})).unwrap();
+        let back = from_stored(&ymir);
+        assert!(back.reasoning.is_empty() && back.reasoning_summary.is_none());
+        // No summary: no key, so the record stays what 0.18 wrote.
+        let m = conv("c", &["q", "391"]).messages.remove(1);
+        assert!(!to_stored(&m, "m2".into()).ext.contains_key("reasoning_summary"));
+    }
 }
 
 #[cfg(test)]
@@ -634,6 +678,7 @@ mod reaction_tests {
             text: text.into(),
             reasoning: String::new(),
             thinking_ms: None,
+            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,
