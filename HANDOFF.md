@@ -2,6 +2,18 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-29 09:12 EST: Bragi chat through Ymir ran; Kokoro is loaded, but pool speech routing still fails
+
+The pool is on [Ymir v0.24.0](https://github.com/WeirdBrains/ymir/tree/v0.24.0). Kokoro 82M (`kokoro-82m`, Apache 2.0, llama.cpp) was pulled with `ymirctl models pull kokoro-82m --register` into this node's model store (a catalog pull cannot be aimed at another node without dropping `role = "speak"` and the projector), then loaded here. `ymirctl status` shows it ready as a speaker (54 voices, 2 languages, 24 kHz). Other models were left as they were.
+
+A short Bragi chat went through the already-linked terminal (`bragi serve` 0.18.0, `POST /v1/chat/completions`) to the already-warm chat model `gemma4-e4b`. The reply was: "Hello! Bragi is for learning about anything."
+
+Speaking that reply with `ymirctl speak --model kokoro-82m` and with `POST /v1/audio/speech` both failed: the merged pool catalog lists `kokoro-82m` as purpose `chat` (warm), so routing refuses it (`route_speak` wants catalog purpose `speak`). Reloading only Kokoro did not change the catalog. `ymirctl nodes` still lists only this node (this box runs the model and app roles, not inference). No audio file was written.
+
+No already-loaded model is video-capable: every model in the merged catalog has `inputs.video = false`, including the warm `gemma4-e4b` (it does take vision and audio). No video model was added.
+
+**Next:** get the pool catalog to publish `kokoro-82m` with purpose `speak` (the local model node already does), then retry `ymirctl speak` or `/v1/audio/speech` and save the audio.
+
 ## 2026-11-29 07:55 EST: video and speech run still not done; Ymir 0.23.0 has no speech-out or native video
 
 The latest published Ymir is now running (0.23.0, [ymir-bin 0.23.0-1](https://pkg.taur.weirdbrains.com)). The other pool nodes are linked and connected on Weirdnet, but they still do not appear in `ymirctl nodes` (only this node). The merged catalog still has no speaker and no model with `inputs.video`.
