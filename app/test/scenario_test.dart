@@ -386,6 +386,42 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('thinking-text')), findsOneWidget);
 
+    // A long reasoning (t71u): kept whole with the answer, folded to a headline, and open it
+    // is every page of it in a lazily built, scrolling list.
+    await tester.enterText(
+      find.byKey(const Key('prompt')),
+      'Think at length: is it prime?',
+    );
+    await tester.tap(find.byKey(const Key('send')));
+    await until(
+      'the long answer',
+      () =>
+          c.messages.length == 4 &&
+          !c.streaming &&
+          last().state == 'complete' &&
+          last().thinkingMs != null,
+    );
+    final long = last().reasoning.trim();
+    expect(long.length, greaterThan(30000), reason: 'the whole reasoning');
+    expect(long, startsWith("Here's a thinking process for the long question"));
+    expect(long, endsWith('so the answer follows.'));
+    expect(
+      last().thinkingHeadline,
+      "Here's a thinking process for the long question",
+    );
+    expect(
+      find.textContaining('· Here'),
+      findsOneWidget,
+      reason: 'the folded title carries the headline',
+    );
+    final pages = c.thinkingPages(long);
+    expect(pages.length, greaterThan(5));
+    expect(pages.join(), long, reason: 'the pages are the whole reasoning');
+    await tester.tap(find.byKey(const Key('thinking')).last);
+    await tester.pump();
+    expect(find.byKey(const Key('thinking-pages')), findsOneWidget);
+    expect(find.byKey(const Key('thinking-page-0')), findsOneWidget);
+
     // A node address pasted into Link a device is kept and dialed (core: add_node), as on the
     // desktop; one without a peer id is refused in the core's words.
     const address =
