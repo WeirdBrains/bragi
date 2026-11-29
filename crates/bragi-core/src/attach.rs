@@ -44,6 +44,9 @@ impl Media {
         match self {
             Media::Image { .. } => Modalities::VISION,
             Media::Audio { .. } => Modalities::AUDIO,
+            // A clip that goes whole needs a model that reads video (it may not be marked for
+            // images: qwen3-vl-8b on Ymir 0.24); its frames go only if the server turns it down.
+            Media::Video(v) if v.whole.is_some() => Modalities::VIDEO,
             Media::Video(v) => {
                 if v.audio.is_some() {
                     Modalities::VISION.union(Modalities::AUDIO)
@@ -445,6 +448,8 @@ mod tests {
         assert!(Content::Parts(parts.clone()).check().is_ok(), "a data:video URL passes weirdnet-agent's check");
         let needs = parts.iter().fold(Modalities::TEXT, |n, p| n.union(p.needs()));
         assert!(needs.video && needs.vision);
+        // A clip that goes whole asks only for a model that reads video.
+        assert_eq!(clip.media.as_ref().unwrap().needs(), Modalities::VIDEO);
         // The frames version is unchanged.
         let Content::Parts(frames) = content("what?", &[clip]) else { panic!("parts") };
         assert_eq!(frames.iter().filter(|p| matches!(p, ContentPart::ImageUrl { .. })).count(), 3);

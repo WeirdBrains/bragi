@@ -75,7 +75,7 @@ impl ModelInfo {
 
     /// Whether it reads what `needed` asks for (text always).
     pub fn takes(&self, needed: Modalities) -> bool {
-        Modalities::new(self.vision, self.audio).covers(needed)
+        Modalities::new(self.vision, self.audio).with_video(self.video).covers(needed)
     }
 }
 
@@ -231,7 +231,7 @@ impl CatalogView {
 
     /// Why `model` can't take `needed`, and which models can.
     pub fn refusal(&self, model: &str, needed: Modalities) -> String {
-        let what = self.model(model).and_then(|m| Modalities::new(m.vision, m.audio).lacking(needed)).unwrap_or("this input");
+        let what = self.model(model).and_then(|m| Modalities::new(m.vision, m.audio).with_video(m.video).lacking(needed)).unwrap_or("this input");
         let ok: Vec<&str> = self.models.iter().filter(|m| m.takes(needed)).map(|m| m.id.as_str()).collect();
         if ok.is_empty() {
             format!("{model} can't read {what}, and none of the models on your nodes can")

@@ -6,6 +6,18 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The whole thinking stays with the answer and opens whole, in the desktop app, the terminal app and the phone apps. Folded, the thinking line reads "Thought for 12s · " and a one-line headline: the provider's reasoning summary when there is one, else the thinking's first line. Opened, long thinking scrolls in its own box and is drawn a page at a time (the desktop shows the first pages and "Show more"/"Show all", the phone builds pages as they scroll into view, the terminal caches its wrapped pages), so a long thought stays fast.
+- A provider's reasoning summary (OpenRouter `reasoning_details` of type `reasoning.summary`) is kept beside the whole reasoning, in history and through sync (`reasoning_summary`, absent when there is none; older records read as before).
+- `bragi serve`'s `/v1/chat/completions` passes `image_url`, `input_audio` and `video_url` parts through to the model (they were dropped and only the text went). The model picked must read them; a remote image URL is refused, as the pool never fetches one.
+
+### Fixed
+
+- A video model that reports its video limits but no image cost (qwen3-vl-8b on Ymir 0.24, which is not marked for images) no longer refuses a clip with "image cost isn't reported": its frames are sized from its video limits (448 px frames counted at 256 tokens, no more than its frames per minute over its longest clip). The limits chip says "frame cost estimated". A reported or user-set cost still wins.
+- Choosing a model for a clip that goes whole asks for one that reads video, not images, and the catalog counts a model's video input when it checks what it reads.
+- A continued answer from an endpoint keeps the thinking already shown instead of overwriting it, and thinking that resumes after a tool call or after some answer text starts a new paragraph instead of running into the last one.
+
 ## [0.18.0] - 2026-11-28
 
 ### Added
