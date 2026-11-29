@@ -46,13 +46,6 @@ const EXTRA_REACTIONS: [&str; 20] =
 /// The process exit code: 0 ok, 1 the scenario failed.
 static EXIT: AtomicU8 = AtomicU8::new(0);
 
-/// The tallest an open Thinking section grows before it scrolls, in pixels.
-const THINKING_MAX_HEIGHT: f32 = 480.;
-/// How many reasoning pages an open, finished Thinking section lays out at first.
-const THINKING_FIRST_PAGES: usize = 3;
-/// How many more pages "Show more" adds.
-const THINKING_MORE_PAGES: usize = 8;
-
 pub struct Launch {
     pub home: Option<PathBuf>,
     pub demo: bool,
@@ -108,9 +101,6 @@ pub struct BragiView {
     /// Thinking sections the user opened or closed, by conversation and message index (the
     /// default: open while the model reasons, closed once the answer starts).
     thinking_flipped: std::collections::HashSet<(String, usize)>,
-    /// Open Thinking sections the reader asked to show more pages of, by conversation and
-    /// message index: how many pages they show (a long reasoning is laid out a page at a time).
-    thinking_pages: std::collections::HashMap<(String, usize), usize>,
     /// When the streaming answer's first reasoning arrived, for the live elapsed time.
     thinking_since: Option<Instant>,
     scroll: ScrollHandle,
@@ -316,7 +306,6 @@ impl BragiView {
             card: None,
             notice: None,
             thinking_flipped: Default::default(),
-            thinking_pages: Default::default(),
             thinking_since: None,
             scroll: ScrollHandle::new(),
             stick: true,
@@ -1523,11 +1512,9 @@ impl BragiView {
         row
     }
 
-    /// The collapsible Thinking section above an answer: the model's whole reasoning, streaming
-    /// live, with the time it took. Open while the model reasons, closed once the answer starts;
-    /// a click flips it. Folded, the title adds a one-line headline (the provider's summary, else
-    /// the reasoning's first line); open, it shows every word of the reasoning, a page at a time
-    /// in a scrolling box so a long one stays fast.
+    /// The collapsible Thinking section above an answer: the model's reasoning as plain text,
+    /// streaming live, with the time it took. Open while the model reasons, closed once the
+    /// answer starts; a click flips it.
     fn thinking(&self, index: usize, m: &ChatMessage, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if m.role != Role::Assistant || m.reasoning.trim().is_empty() {
             return None;
@@ -1542,10 +1529,7 @@ impl BragiView {
             (true, Some(since)) => since.elapsed().as_millis() as u64,
             _ => m.thinking_ms.unwrap_or(0),
         };
-        let mut title = format!("{} {}", if open { "▾" } else { "▸" }, bragi_core::think::label(elapsed, !reasoning_now));
-        if !open && let Some(h) = bragi_core::think::headline(m.reasoning_summary.as_deref(), &m.reasoning) {
-            title = format!("{title} · {h}");
-        }
+        let title = format!("{} {}", if open { "▾" } else { "▸" }, bragi_core::think::label(elapsed, !reasoning_now));
         let header = div()
             .id(SharedString::from(format!("thinking-{index}")))
             .text_size(px(12.))
@@ -1562,71 +1546,28 @@ impl BragiView {
         Some(div().flex().flex_col().gap(px(4.)).child(header).when(open, |d| {
             d.child(
                 div()
-                    .id(SharedString::from(format!("thinking-text-{index}")))
-                    .max_h(px(THINKING_MAX_HEIGHT))
-                    .overflow_y_scroll()
                     .pl(px(10.))
                     .border_l_2()
                     .border_color(rgb(t.border))
                     .text_size(px(13.))
                     .line_height(px(19.))
                     .text_color(rgb(t.text_secondary))
-                    .child(self.reasoning_pages(index, m, cx)),
+                    .child(self.reasoning_markdown(index, m, cx)),
             )
         }))
     }
 
-    /// The reasoning through the same Markdown renderer as the answer (no Copy button: thinking
-    /// is not part of the answer), one [`bragi_core::think::pages`] page per parsed document so
-    /// a streaming reasoning only re-parses its last page. A finished long reasoning shows its
-    /// first pages and a "Show more" line for the rest; every page is there, nothing is cut.
-    fn reasoning_pages(&self, index: usize, m: &ChatMessage, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let conv = self.current.as_ref().map(|c| c.id.clone()).unwrap_or_default();
-        let live = m.state == MessageState::Streaming && m.thinking_ms.is_none();
-        let text = m.reasoning.trim();
-        let pages = bragi_core::think::pages(text, bragi_core::think::PAGE_BYTES);
-        let key = (conv.clone(), index);
-        let shown = if live { pages.len() } else { self.thinking_pages.get(&key).copied().unwrap_or(THINKING_FIRST_PAGES).min(pages.len()) };
+    /// The reasoning through the same Markdown renderer as the answer (no Copy button: thinking is not part of the answer).
+    fn reasoning_markdown(&self, index: usize, m: &ChatMessage, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let conv = self.current.as_ref().map(|c| c.id.as_str()).unwrap_or("");
+        let key = format!("think-{conv}-{index}");
+        let doc = self.parsed(&key, m.reasoning.trim(), m.state == MessageState::Streaming && m.thinking_ms.is_none());
         let weak = cx.entity().downgrade();
         let on_copy: markdown::OnCopy = Rc::new(move |id, text, cx| {
             let _ = weak.update(cx, |v, cx| v.copy_text(id, text, cx));
         });
         let style = markdown::Style { theme: self.theme, mono: self.mono.clone(), copied: self.copied_block.clone(), on_copy };
-        let mut col = div().flex().flex_col();
-        for (p, page) in pages.iter().enumerate().take(shown) {
-            let page_key = format!("think-{conv}-{index}-{p}");
-            // Only the page still growing parses as streaming; the others are cached whole.
-            let doc = self.parsed(&page_key, page, live && p + 1 == pages.len());
-            col = col.child(markdown::render(&doc, &style, &page_key));
-        }
-        if shown < pages.len() {
-            let rest: usize = pages[shown..].iter().map(|p| p.chars().count()).sum();
-            let t = self.theme;
-            let more = |id: String, label: String, to: usize| {
-                let key = key.clone();
-                div()
-                    .id(SharedString::from(id))
-                    .text_size(px(12.))
-                    .text_color(rgb(t.accent))
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.8))
-                    .child(label)
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        v.thinking_pages.insert(key.clone(), to);
-                        cx.notify();
-                    }))
-            };
-            col = col.child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(16.))
-                    .pt(px(6.))
-                    .child(more(format!("thinking-more-{index}"), format!("Show more ({rest} more characters)"), shown + THINKING_MORE_PAGES))
-                    .child(more(format!("thinking-all-{index}"), "Show all".into(), pages.len())),
-            );
-        }
-        col.into_any_element()
+        markdown::render(&doc, &style, &key).into_any_element()
     }
 
     fn bubble(&self, i: usize, m: &ChatMessage, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -2831,31 +2772,6 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
     })
     .map_err(|e| e.to_string())?;
     shot(cx, "29-thought-opened").await;
-    // A long reasoning (t71u): kept whole after the answer, folded to a headline, opened a few
-    // pages at a time in a scrolling box, and "Show all" lays out every page.
-    let long = format!("{} is it prime?", bragi_core::demo::THINK_LONG_PROMPT);
-    this.update(cx, |v, cx| v.set_prompt(&long, cx)).map_err(|e| e.to_string())?;
-    press_send(&this, cx)?;
-    wait_for(&this, cx, "the long answer", |v| {
-        v.streaming.is_none() && last_assistant(v).is_some_and(|m| m.state == MessageState::Complete && m.thinking_ms.is_some())
-    })
-    .await?;
-    let kept = this.read_with(cx, |v, _| last_assistant(v).map(|m| m.reasoning).unwrap_or_default()).map_err(|e| e.to_string())?;
-    if kept.trim() != bragi_core::demo::long_reasoning().trim() {
-        return Err(format!("long thinking not kept whole: {} of {} bytes", kept.trim().len(), bragi_core::demo::long_reasoning().trim().len()));
-    }
-    step("long thought kept whole");
-    shot(cx, "29-long-thought").await;
-    this.update(cx, |v, cx| {
-        if let Some(c) = &v.current {
-            let key = (c.id.clone(), c.messages.len() - 1);
-            v.thinking_flipped.insert(key.clone());
-            v.thinking_pages.insert(key, usize::MAX);
-        }
-        cx.notify();
-    })
-    .map_err(|e| e.to_string())?;
-    shot(cx, "29-long-thought-opened").await;
     // Delete from the history: a question and its answer (asked, then undone), a conversation
     // from the list, then everything from Settings behind the typed word.
     let target = this.read_with(cx, |v, _| v.conversations.last().map(|c| c.id.clone())).map_err(|e| e.to_string())?.ok_or("no conversations")?;

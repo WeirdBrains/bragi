@@ -80,19 +80,6 @@ String thinkingLabel({required BigInt elapsedMs, required bool done}) => RustLib
     .api
     .crateApiBragiThinkingLabel(elapsedMs: elapsedMs, done: done);
 
-/// The folded Thinking section's headline for a reasoning still streaming (saved messages carry
-/// [`MessageView::thinking_headline`]).
-String? thinkingHeadline({String? summary, required String reasoning}) =>
-    RustLib.instance.api.crateApiBragiThinkingHeadline(
-      summary: summary,
-      reasoning: reasoning,
-    );
-
-/// A long reasoning in pages (`bragi_core::think::pages`): the open Thinking section lays them
-/// out lazily, one Markdown document each. Joined, they are the reasoning.
-List<String> thinkingPages({required String reasoning}) =>
-    RustLib.instance.api.crateApiBragiThinkingPages(reasoning: reasoning);
-
 /// Whether text from the Link a device box is a node address (`/ip4/…/p2p/…`) rather than a
 /// link code: then call `add_node` instead of `pair_accept`.
 bool isNodeAddress({required String text}) =>
@@ -1149,17 +1136,11 @@ class MessageView {
   final String role;
   final String text;
 
-  /// The model's whole reasoning, shown in the collapsible Thinking section; empty when it didn't.
+  /// The model's reasoning, shown in the collapsible Thinking section; empty when it didn't.
   final String reasoning;
 
   /// How long it reasoned, in milliseconds.
   final BigInt? thinkingMs;
-
-  /// The provider's own summary of the reasoning, when it sent one.
-  final String? reasoningSummary;
-
-  /// The folded Thinking section's one-line headline (`bragi_core::think::headline`).
-  final String? thinkingHeadline;
 
   /// `complete`, `streaming`, `stopped` or `failed`.
   final String state;
@@ -1193,8 +1174,6 @@ class MessageView {
     required this.text,
     required this.reasoning,
     this.thinkingMs,
-    this.reasoningSummary,
-    this.thinkingHeadline,
     required this.state,
     this.model,
     this.node,
@@ -1218,8 +1197,6 @@ class MessageView {
       text.hashCode ^
       reasoning.hashCode ^
       thinkingMs.hashCode ^
-      reasoningSummary.hashCode ^
-      thinkingHeadline.hashCode ^
       state.hashCode ^
       model.hashCode ^
       node.hashCode ^
@@ -1245,8 +1222,6 @@ class MessageView {
           text == other.text &&
           reasoning == other.reasoning &&
           thinkingMs == other.thinkingMs &&
-          reasoningSummary == other.reasoningSummary &&
-          thinkingHeadline == other.thinkingHeadline &&
           state == other.state &&
           model == other.model &&
           node == other.node &&

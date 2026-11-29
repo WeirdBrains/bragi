@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2096092918;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -66065954;
 
 // Section: executor
 
@@ -3991,30 +3991,6 @@ fn wire__crate__api__bragi__themes_impl(
         },
     )
 }
-fn wire__crate__api__bragi__thinking_headline_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "thinking_headline",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
-            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_summary = <Option<String>>::sse_decode(&mut deserializer);
-            let api_reasoning = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::bragi::thinking_headline(api_summary, api_reasoning))?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
 fn wire__crate__api__bragi__thinking_label_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -4034,29 +4010,6 @@ fn wire__crate__api__bragi__thinking_label_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::bragi::thinking_label(api_elapsed_ms, api_done))?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__bragi__thinking_pages_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "thinking_pages",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
-            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_reasoning = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::bragi::thinking_pages(api_reasoning))?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -5417,8 +5370,6 @@ impl SseDecode for crate::api::bragi::MessageView {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_reasoning = <String>::sse_decode(deserializer);
         let mut var_thinkingMs = <Option<u64>>::sse_decode(deserializer);
-        let mut var_reasoningSummary = <Option<String>>::sse_decode(deserializer);
-        let mut var_thinkingHeadline = <Option<String>>::sse_decode(deserializer);
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_model = <Option<String>>::sse_decode(deserializer);
         let mut var_node = <Option<String>>::sse_decode(deserializer);
@@ -5439,8 +5390,6 @@ impl SseDecode for crate::api::bragi::MessageView {
             text: var_text,
             reasoning: var_reasoning,
             thinking_ms: var_thinkingMs,
-            reasoning_summary: var_reasoningSummary,
-            thinking_headline: var_thinkingHeadline,
             state: var_state,
             model: var_model,
             node: var_node,
@@ -6562,13 +6511,13 @@ fn pde_ffi_dispatcher_primary_impl(
         148 => wire__crate__api__bragi__theme_reset_impl(port, ptr, rust_vec_len, data_len),
         150 => wire__crate__api__bragi__theme_warnings_impl(port, ptr, rust_vec_len, data_len),
         151 => wire__crate__api__bragi__themes_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__bragi__training_overview_impl(port, ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__bragi__undo_delete_impl(port, ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__bragi__upload_command_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__video__video_frame_plan_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__video__video_limits_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__bragi__wake_device_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__bragi__watch_state_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__bragi__training_overview_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__bragi__undo_delete_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__bragi__upload_command_impl(port, ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__video__video_frame_plan_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__video__video_limits_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__bragi__wake_device_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__bragi__watch_state_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6628,18 +6577,16 @@ fn pde_ffi_dispatcher_sync_impl(
         145 => wire__crate__api__bragi__theme_palette_impl(ptr, rust_vec_len, data_len),
         146 => wire__crate__api__bragi__theme_preference_impl(ptr, rust_vec_len, data_len),
         149 => wire__crate__api__bragi__theme_roles_impl(ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__bragi__thinking_headline_impl(ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__bragi__thinking_label_impl(ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__bragi__thinking_pages_impl(ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__bragi__upload_percent_presets_impl(ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__video__video_attachment_impl(ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__video__video_file_unavailable_impl(ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__video__video_info_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__video__video_label_impl(ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__video__video_store_clip_impl(ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__video__video_stored_clip_max_mib_impl(ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__bragi__wake_status_impl(ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__bragi__wakeable_devices_impl(ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__bragi__thinking_label_impl(ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__bragi__upload_percent_presets_impl(ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__video__video_attachment_impl(ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__video__video_file_unavailable_impl(ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__video__video_info_impl(ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__video__video_label_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__video__video_store_clip_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__video__video_stored_clip_max_mib_impl(ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__bragi__wake_status_impl(ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__bragi__wakeable_devices_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7050,8 +6997,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::bragi::MessageView {
             self.text.into_into_dart().into_dart(),
             self.reasoning.into_into_dart().into_dart(),
             self.thinking_ms.into_into_dart().into_dart(),
-            self.reasoning_summary.into_into_dart().into_dart(),
-            self.thinking_headline.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.model.into_into_dart().into_dart(),
             self.node.into_into_dart().into_dart(),
@@ -8685,8 +8630,6 @@ impl SseEncode for crate::api::bragi::MessageView {
         <String>::sse_encode(self.text, serializer);
         <String>::sse_encode(self.reasoning, serializer);
         <Option<u64>>::sse_encode(self.thinking_ms, serializer);
-        <Option<String>>::sse_encode(self.reasoning_summary, serializer);
-        <Option<String>>::sse_encode(self.thinking_headline, serializer);
         <String>::sse_encode(self.state, serializer);
         <Option<String>>::sse_encode(self.model, serializer);
         <Option<String>>::sse_encode(self.node, serializer);

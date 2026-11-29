@@ -192,14 +192,10 @@ pub struct MessageView {
     /// `user` or `assistant`.
     pub role: String,
     pub text: String,
-    /// The model's whole reasoning, shown in the collapsible Thinking section; empty when it didn't.
+    /// The model's reasoning, shown in the collapsible Thinking section; empty when it didn't.
     pub reasoning: String,
     /// How long it reasoned, in milliseconds.
     pub thinking_ms: Option<u64>,
-    /// The provider's own summary of the reasoning, when it sent one.
-    pub reasoning_summary: Option<String>,
-    /// The folded Thinking section's one-line headline (`bragi_core::think::headline`).
-    pub thinking_headline: Option<String>,
     /// `complete`, `streaming`, `stopped` or `failed`.
     pub state: String,
     pub model: Option<String>,
@@ -457,8 +453,6 @@ fn conversation_view(c: &Conversation) -> ConversationView {
                 text: m.text.clone(),
                 reasoning: m.reasoning.clone(),
                 thinking_ms: m.thinking_ms,
-                reasoning_summary: m.reasoning_summary.clone(),
-                thinking_headline: bragi_core::think::headline(m.reasoning_summary.as_deref(), &m.reasoning),
                 state: message_state_name(m.state),
                 model: m.model.clone(),
                 node: m.node.clone(),
@@ -693,20 +687,6 @@ pub async fn pair_accept(link: String) -> Result<LinkCheckView, String> {
 #[frb(sync)]
 pub fn thinking_label(elapsed_ms: u64, done: bool) -> String {
     bragi_core::think::label(elapsed_ms, done)
-}
-
-/// The folded Thinking section's headline for a reasoning still streaming (saved messages carry
-/// [`MessageView::thinking_headline`]).
-#[frb(sync)]
-pub fn thinking_headline(summary: Option<String>, reasoning: String) -> Option<String> {
-    bragi_core::think::headline(summary.as_deref(), &reasoning)
-}
-
-/// A long reasoning in pages (`bragi_core::think::pages`): the open Thinking section lays them
-/// out lazily, one Markdown document each. Joined, they are the reasoning.
-#[frb(sync)]
-pub fn thinking_pages(reasoning: String) -> Vec<String> {
-    bragi_core::think::pages(&reasoning, bragi_core::think::PAGE_BYTES).into_iter().map(str::to_string).collect()
 }
 
 /// Whether text from the Link a device box is a node address (`/ip4/…/p2p/…`) rather than a

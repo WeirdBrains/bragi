@@ -348,8 +348,6 @@ MessageView localMessage(String role, String text, {String state = 'complete', S
   text: text,
   reasoning: '',
   thinkingMs: null,
-  reasoningSummary: null,
-  thinkingHeadline: null,
   state: state,
   model: model,
   node: null,

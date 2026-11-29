@@ -112,17 +112,6 @@ class BragiController extends ChangeNotifier {
         jsonDecode(api.markdownJson(text, streaming)) as Map<String, dynamic>;
   }
 
-  /// A reasoning's pages (bragi-core's `think::pages`), for the open Thinking section to lay
-  /// out lazily. The last few are kept, so redraws don't split the text again.
-  List<String> thinkingPages(String reasoning) {
-    final hit = _pages[reasoning];
-    if (hit != null) return hit;
-    if (_pages.length > 16) _pages.clear();
-    return _pages[reasoning] = api.thinkingPages(reasoning);
-  }
-
-  final Map<String, List<String>> _pages = {};
-
   /// When the streaming answer's first reasoning arrived (the Thinking section's live time).
   DateTime? thinkingSince;
 
@@ -1122,8 +1111,6 @@ class BragiController extends ChangeNotifier {
       text: text ?? last.text,
       reasoning: reasoning ?? last.reasoning,
       thinkingMs: thinkingMs ?? last.thinkingMs,
-      reasoningSummary: last.reasoningSummary,
-      thinkingHeadline: last.thinkingHeadline,
       state: last.state,
       model: model ?? last.model,
       node: node ?? last.node,
