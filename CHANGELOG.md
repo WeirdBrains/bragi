@@ -6,6 +6,8 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-29
+
 ### Added
 
 - The whole thinking stays with the answer and opens whole, in the desktop app, the terminal app and the phone apps. Folded, the thinking line reads "Thought for 12s · " and a one-line headline: the provider's reasoning summary when there is one, else the thinking's first line. Opened, long thinking scrolls in its own box and is drawn a page at a time (the desktop shows the first pages and "Show more"/"Show all", the phone builds pages as they scroll into view, the terminal caches its wrapped pages), so a long thought stays fast.
