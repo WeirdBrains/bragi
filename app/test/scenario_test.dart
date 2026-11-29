@@ -409,6 +409,17 @@ void main() {
       last().thinkingHeadline,
       "Here's a thinking process for the long question",
     );
+    // The long answer is below the open short one: bring its folded title into view.
+    await tester.scrollUntilVisible(
+      find.textContaining('· Here'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('messages')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(
       find.textContaining('· Here'),
       findsOneWidget,
@@ -417,7 +428,12 @@ void main() {
     final pages = c.thinkingPages(long);
     expect(pages.length, greaterThan(5));
     expect(pages.join(), long, reason: 'the pages are the whole reasoning');
-    await tester.tap(find.byKey(const Key('thinking')).last);
+    await tester.tap(
+      find.ancestor(
+        of: find.textContaining('· Here'),
+        matching: find.byKey(const Key('thinking')),
+      ),
+    );
     await tester.pump();
     expect(find.byKey(const Key('thinking-pages')), findsOneWidget);
     expect(find.byKey(const Key('thinking-page-0')), findsOneWidget);
