@@ -1933,6 +1933,46 @@ mod tests {
         assert!(e.message.contains("returned no frame") && e.message.contains("[00:03.9]"), "{}", e.message);
     }
 
+    /// Ymir 0.25 reports qwen3-vl-8b's own image cost (`preprocessor_config.json`: 32 px patches,
+    /// at most 16384 tokens per image) and marks it for images. Bragi's estimate for a video model
+    /// without a cost then steps aside: frames are sized by the patches, and the chip says nothing
+    /// about an estimate.
+    #[test]
+    fn a_reported_image_cost_wins_over_the_video_model_estimate() {
+        let video_limits = MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120);
+        let ymir_025 = ModelLimits::new(Some(32_768), video_limits.with_image_patch(32).with_image_tokens(16_384));
+        assert!(ymir_025.missing().is_empty());
+        assert_eq!(ymir_025.for_video_model(true), ymir_025, "nothing is estimated");
+        assert_eq!(ymir_025.media.image_cost(640, 360), Some(240), "20 x 12 patches of 32 px");
+        assert_eq!(ymir_025.media.image_cost(8192, 8192), Some(16_384), "capped at the reported most");
+        let view = LimitsView::new("qwen3-vl-8b", ymir_025, ModelLimits::default()).with_video(true);
+        assert!(view.ready() && !view.estimated(), "{view:?}");
+        assert!(!view.chip().contains("estimated"), "{}", view.chip());
+
+        // The 4 s clip: 8 frames (120 a minute), at the clip's own size (no edge reported), each
+        // costing the patches it has.
+        let mut src = FakeSource::new(4_000, false);
+        src.probe = Probe { duration_ms: 4_000, width: 640, height: 360, fps: Some(24.0), has_audio: false };
+        let s = sample("weirdnet-test.mp4", &src, "qwen3-vl-8b", &ymir_025, &VideoPrefs::default(), 100, false).unwrap();
+        assert_eq!(s.frames.len(), 8);
+        let first = STANDARD.decode(&s.frames[0].data).unwrap();
+        assert!(first.ends_with(b"@640x360"), "{}", String::from_utf8_lossy(&first));
+        let budget = Budget::from_limits(
+            "qwen3-vl-8b",
+            &ymir_025,
+            &VideoPrefs::default(),
+            Clip { len_ms: 4_000, width: 640, height: 360, has_audio: false },
+            100,
+            false,
+        )
+        .unwrap();
+        assert_eq!((budget.frame_tokens, budget.frames), (240, 8));
+        // A user override may still tighten the reported cost; the estimate never replaces it.
+        let user = ModelLimits::parse("image_edge=448").unwrap();
+        let tightened = ymir_025.with_override(&user).for_video_model(true);
+        assert_eq!((tightened.media.image_patch, tightened.media.image_edge, tightened.media.image_tokens), (Some(32), Some(448), Some(16_384)));
+    }
+
     /// Real ffmpeg against a clip made at test time (no fixture checked in); run with `--ignored`
     /// where ffmpeg is installed.
     #[test]
