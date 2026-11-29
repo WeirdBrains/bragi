@@ -6,6 +6,8 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-11-29
+
 ### Fixed
 
 - A clip attached to a model whose video limits Bragi plans from (`/v1/code/chat` with `video.path`, and every shell's attach) no longer fails with ffmpeg's "Non full-range YUV is non-standard" message: frame times stop at the clip's last decodable frame (one frame before its end), where a seek used to find nothing. The phone plan and the frame tool stop there too.
