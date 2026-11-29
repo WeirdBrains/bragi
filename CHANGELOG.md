@@ -10,6 +10,7 @@ All notable changes to Bragi are listed here. The format follows
 
 - A clip attached to a model whose video limits Bragi plans from (`/v1/code/chat` with `video.path`, and every shell's attach) no longer fails with ffmpeg's "Non full-range YUV is non-standard" message: frame times stop at the clip's last decodable frame (one frame before its end), where a seek used to find nothing. The phone plan and the frame tool stop there too.
 - The frames sampled from a clip follow the model's `video_frames_per_minute` over the clip's length (8 for a 4 s clip at 120 a minute), still within `max_images` and the context budget; 0.19.0 planned 94 for qwen3-vl-8b from the context alone.
+- A model whose image cost is reported (Ymir 0.25 publishes Qwen-VL's from its `preprocessor_config.json`: 32 px patches, at most 16384 tokens per image) is planned with that cost; the estimate for a video model without one (0.19.0) applies only when nothing is reported or set, and the chip no longer says "frame cost estimated" then.
 - When ffmpeg returns no frame at a time, the error says so ("ffmpeg returned no frame of clip.mp4 at [00:03.9]; the clip may end early or be damaged there") instead of ffmpeg's encoder message.
 
 ## [0.19.0] - 2026-11-29
