@@ -848,12 +848,14 @@ fn thinking(
 /// How many rendered reasoning pages the terminal keeps.
 const REASONING_CACHE: usize = 512;
 
+/// Rendered reasoning pages by (theme, width, page hash).
+type PageCache = std::collections::HashMap<(usize, usize, u64), std::rc::Rc<Vec<Line<'static>>>>;
+
 thread_local! {
     /// Rendered reasoning pages by (theme, width, page hash): the chat redraws every frame, and a
     /// long reasoning is rendered once per page, not once per frame (a streaming one re-renders
     /// only its last page).
-    static REASONING_PAGES: std::cell::RefCell<std::collections::HashMap<(usize, usize, u64), std::rc::Rc<Vec<Line<'static>>>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    static REASONING_PAGES: std::cell::RefCell<PageCache> = std::cell::RefCell::new(PageCache::new());
 }
 
 /// The whole reasoning as Markdown lines, a [`bragi_core::think::pages`] page at a time.
