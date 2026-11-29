@@ -388,7 +388,7 @@ impl Core {
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid) = (self.clone(), request_id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, (String::new(), 0), Default::default()).await;
+            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, String::new(), Default::default()).await;
         });
         Ok(ChatHandle { request_id, conversation_id: String::new(), events })
     }
@@ -485,7 +485,7 @@ impl Core {
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid, conv) = (self.clone(), request_id.clone(), id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, (String::new(), 0), video).await;
+            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, String::new(), video).await;
         });
         Ok(ChatHandle { request_id, conversation_id: id, events })
     }
@@ -504,7 +504,7 @@ impl Core {
         messages: Vec<Message>,
         cancel: &CancelToken,
         out: &mpsc::UnboundedSender<ChatEvent>,
-        (shown, shown_reasoning): (String, u64),
+        shown: String,
         video: crate::video_core::VideoSend,
     ) {
         let mut messages = messages;
@@ -540,8 +540,7 @@ impl Core {
             let (r, streamed) = loop {
                 let (tx, rx) = mpsc::unbounded_channel::<PoolEvent>();
                 let _ = tx.send(PoolEvent::Accepted { node: ep.name.clone(), model: chosen.clone(), resume: false });
-                // A continued answer's reasoning goes after what is shown, like its text.
-                let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, shown_reasoning));
+                let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, 0));
                 let r = openai::chat_stream(&t, &chosen, &messages, &tx, cancel).await;
                 drop(tx);
                 let streamed = co.await.unwrap_or_default();
@@ -578,8 +577,7 @@ impl Core {
             }
         }
         let tail = match won {
-            Some((ep, chosen, mut s, f)) => {
-                s.reasoning_summary = f.reasoning_summary.clone();
+            Some((ep, chosen, s, f)) => {
                 // An empty conversation is an answer kept out of history (`Core::complete_to`).
                 if !conversation.is_empty() {
                     self.finish_turn(conversation, format!("{shown}{}", s.text), &s, MessageState::Complete, Some(ep.name), Some(chosen));

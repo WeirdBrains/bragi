@@ -59,8 +59,6 @@ pub enum Chat {
     Words(Vec<&'static str>),
     /// Reasoning chunks, then content chunks.
     Reasoning(Vec<&'static str>, Vec<&'static str>),
-    /// OpenRouter-style `reasoning_details`: text entries, a summary entry, then content chunks.
-    Details(Vec<&'static str>, &'static str, Vec<&'static str>),
     /// A plain error status and body.
     Status(u16, &'static str),
     /// Some words, then the connection ends with no finish and no `[DONE]`.
@@ -196,13 +194,6 @@ pub async fn mock_openai(key: Option<&'static str>, models: Vec<&'static str>, c
                     ),
                     Chat::RefuseVideo(_, _, w) => format!("{head}{}{done}", words(&w, "content")),
                     Chat::Reasoning(r, w) => format!("{head}{}{}{done}", words(&r, "reasoning_content"), words(&w, "content")),
-                    Chat::Details(r, summary, w) => {
-                        let detail = |kind: &str, field: &str, t: &str| {
-                            sse(serde_json::json!({ "reasoning_details": [{ "type": kind, field: t }] }).to_string(), "null")
-                        };
-                        let texts: String = r.iter().map(|t| detail("reasoning.text", "text", t)).collect();
-                        format!("{head}{texts}{}{}{done}", detail("reasoning.summary", "summary", summary), words(&w, "content"))
-                    }
                     Chat::CutOff(w) => format!("{head}{}", words(&w, "content")),
                     Chat::Tools(_, _, w) if body.contains("\"role\":\"tool\"") => format!("{head}{}{done}", words(&w, "content")),
                     Chat::Tools(name, args, _) => {

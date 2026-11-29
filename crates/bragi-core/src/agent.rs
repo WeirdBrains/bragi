@@ -152,8 +152,6 @@ async fn pump(
     let (mut reasoning, mut reasoning_at) = (String::new(), 0u64);
     let mut thinking_since: Option<std::time::Instant> = None;
     let mut thinking_ms: Option<u64> = None;
-    // Something other than reasoning came since the last reasoning.
-    let mut other_since = false;
     let flush = |pending: &mut String, at: &mut u64| {
         if !pending.is_empty() {
             let t = std::mem::take(pending);
@@ -175,18 +173,12 @@ async fn pump(
                     flush(&mut pending, &mut at);
                     pieces = 0;
                     thinking_since.get_or_insert_with(std::time::Instant::now);
-                    // The task's next turn reasons again (after text or a tool): a new paragraph.
-                    let mut t = t.clone();
-                    if std::mem::take(&mut other_since) && !reasoning.is_empty() && !t.starts_with('\n') {
-                        t.insert_str(0, if reasoning.ends_with('\n') { "\n" } else { "\n\n" });
-                    }
-                    reasoning.push_str(&t);
+                    reasoning.push_str(t);
                     let n = t.chars().count() as u64;
-                    let _ = out.send(ChatEvent::Reasoning { offset: reasoning_at, text: t });
+                    let _ = out.send(ChatEvent::Reasoning { offset: reasoning_at, text: t.clone() });
                     reasoning_at += n;
                     continue;
                 }
-                other_since = true;
                 if let AgentEvent::TextDelta(t) = ev {
                     // The first answer text after reasoning ends that Thinking spell.
                     if let Some(since) = thinking_since.take() {
@@ -470,7 +462,7 @@ impl Core {
         {
             m.text = p.text;
             // The Thinking stays with the answer after it ends, folded, like a chat's.
-            crate::think::append(&mut m.reasoning, &p.reasoning);
+            m.reasoning.push_str(&p.reasoning);
             if let Some(ms) = p.thinking_ms {
                 m.thinking_ms = Some(m.thinking_ms.unwrap_or(0) + ms);
             }

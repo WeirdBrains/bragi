@@ -899,7 +899,6 @@ impl Core {
             text: prompt.into(),
             reasoning: String::new(),
             thinking_ms: None,
-            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,
@@ -920,7 +919,6 @@ impl Core {
             text: String::new(),
             reasoning: String::new(),
             thinking_ms: None,
-            reasoning_summary: None,
             state: MessageState::Streaming,
             model: Some(model.to_string()),
             node: None,
@@ -1040,18 +1038,7 @@ impl Core {
                         attempt: 1,
                         message: format!("The pool couldn't answer ({}); trying a fallback endpoint", e.message),
                     });
-                    core.answer_from_endpoints(
-                        &conv,
-                        &rid,
-                        fallbacks,
-                        None,
-                        messages,
-                        &cancel,
-                        &out,
-                        (shown, shown_reasoning.chars().count() as u64),
-                        Default::default(),
-                    )
-                    .await;
+                    core.answer_from_endpoints(&conv, &rid, fallbacks, None, messages, &cancel, &out, shown, Default::default()).await;
                     return;
                 }
             }
@@ -1117,12 +1104,8 @@ impl Core {
         let Some(m) = c.messages.last_mut().filter(|m| m.role == Role::Assistant && m.state == MessageState::Streaming) else { return };
         {
             m.text = text;
-            // The whole reasoning is kept with the answer (a continued one adds to it), not sent
-            // to the model.
-            crate::think::append(&mut m.reasoning, &streamed.reasoning);
-            if streamed.reasoning_summary.is_some() {
-                m.reasoning_summary.clone_from(&streamed.reasoning_summary);
-            }
+            // Reasoning is kept with the answer (a continued one adds to it), not sent to the model.
+            m.reasoning.push_str(&streamed.reasoning);
             if let Some(ms) = streamed.thinking_ms {
                 m.thinking_ms = Some(m.thinking_ms.unwrap_or(0) + ms);
             }
@@ -1734,7 +1717,6 @@ mod context_tests {
             text: "391".into(),
             reasoning: "17*20 + 17*3".into(),
             thinking_ms: Some(1200),
-            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,
@@ -1769,7 +1751,6 @@ mod reaction_context_tests {
             text: text.into(),
             reasoning: String::new(),
             thinking_ms: None,
-            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,

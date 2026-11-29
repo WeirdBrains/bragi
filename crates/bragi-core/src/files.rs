@@ -436,7 +436,6 @@ mod tests {
             text: text.into(),
             reasoning: String::new(),
             thinking_ms: None,
-            reasoning_summary: None,
             state: MessageState::Complete,
             model: None,
             node: None,
