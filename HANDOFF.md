@@ -2,6 +2,12 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-29 07:45 EST: v0.18.0 published, signed and on TAUR
+
+[v0.18.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) (`release: v0.18.0`, 18a7f76, tag `v0.18.0`, app `0.18.0+23`): the [GitHub release](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) is published, not a draft. The six Arch `.pkg.tar.zst` files were gpg-signed on alien-blue with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`; each "Good signature"; the key never left the machine) and the `.sig` files uploaded. `weirdnet_release.py github 0.18.0` and `assets 0.18.0` ok: 48 files (41 release files, `SHA256SUMS`, 6 detached signatures). This branch sets bragi-bin's PKGBUILD/.SRCINFO (`taur-srcinfo`, `taur-check` ready), Nix `release.json` and the site's `latestVersion`/`latestDate` to 0.18.0. TAUR bragi-bin 0.18.0-1 (dry-run first). The real Ymir video and speech run is next, once the pool is reachable from alien-blue.
+
+**Next:** the real Ymir video and speech run (a video model through Ymir, and `/v1/audio/speech` directly, since Bragi has no speech-out).
+
 ## 2026-11-28 09:35 EST: v0.18.0 cut and built; publishing waits on package signing
 
 `release: v0.18.0` (`18a7f76`, tag `v0.18.0`, cut on main `1a3215e`, app `0.18.0+23`): Ymir server links are cert-only by default (`--full-identity` opts out), macOS is Apple Silicon only, weirdnet-agent 0.5.11, backends 0.4.11, model 0.5.5. The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed; main's Pages run was green on `1a3215e`, and Editor extension is green on the tag. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46148602674) passed on every job on the first run (Linux x86_64 and ARM64, macOS Apple Silicon with no Intel slice, Windows x86_64 and ARM64, Android, iOS). The 41 files were downloaded and scanned: no host names, home paths or names beyond the placeholders (`/home/user`, `/Users/user`); the only runner path is GPUI's embedded `shaders.metallib` build path in the macOS binary, as in earlier releases.
