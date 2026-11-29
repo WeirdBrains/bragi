@@ -74,6 +74,8 @@ abstract class BragiApi {
   Future<rust.LinkCheckView> pairAccept(String link);
   bool isNodeAddress(String text);
   String thinkingLabel(int elapsedMs, bool done);
+  String? thinkingHeadline(String? summary, String reasoning);
+  List<String> thinkingPages(String reasoning);
   String addNode(String address);
   List<String> peers();
   void dismissNodeSearch();
@@ -302,6 +304,12 @@ class RustBragiApi implements BragiApi {
   @override
   String thinkingLabel(int elapsedMs, bool done) =>
       rust.thinkingLabel(elapsedMs: BigInt.from(elapsedMs), done: done);
+  @override
+  String? thinkingHeadline(String? summary, String reasoning) =>
+      rust.thinkingHeadline(summary: summary, reasoning: reasoning);
+  @override
+  List<String> thinkingPages(String reasoning) =>
+      rust.thinkingPages(reasoning: reasoning);
   @override
   List<String> peers() => rust.peers();
   @override

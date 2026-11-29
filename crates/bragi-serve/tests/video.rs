@@ -150,6 +150,24 @@ async fn a_clip_on_disk_goes_with_a_code_chat_sized_by_the_limits_and_override()
     let (s, _) = call(&app, "/v1/video/limits/set", json!({ "model": model, "limits": "image_tokens=256 max_images=6" })).await;
     assert_eq!(s, StatusCode::OK);
 
+    // A video model whose image cost nobody reports (qwen3-vl-8b on Ymir 0.24: video limits, no
+    // image_tokens) is sized from its video limits instead of refused; the chip says it estimates.
+    let (s, b) =
+        call(&app, "/v1/video/limits/set", json!({ "model": model, "limits": "video_seconds=60 video_bytes=100000 video_frames_per_minute=120" }))
+            .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let v = json_of(&b);
+    assert_eq!(v["ready"], true, "{v}");
+    assert!(v["chip"].as_str().unwrap().contains("frame cost estimated"), "{v}");
+    let (s, b) = call(&app, "/v1/code/chat", json!({ "prompt": "what happens?", "video": { "path": clip, "max_frames": 4 } })).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let evs = events(&b);
+    assert_eq!(evs[1]["type"], "video", "{b}");
+    assert_eq!(evs[1]["whole"].as_bool(), Some(true), "{}", evs[1]);
+    assert_eq!(evs[1]["frames"].as_array().unwrap().len(), 4, "frames kept for the player and the fallback");
+    let (s, _) = call(&app, "/v1/video/limits/set", json!({ "model": model, "limits": "image_tokens=256 max_images=6" })).await;
+    assert_eq!(s, StatusCode::OK);
+
     // Refusals: a relative path, a missing file, a range that runs backwards.
     for (video, want) in [
         (json!({ "path": "clip.mp4" }), "absolute"),

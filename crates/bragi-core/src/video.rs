@@ -28,6 +28,12 @@ pub use weirdnet_agent::MediaLimits;
 
 use crate::error::{CoreError, ErrorKind, Result};
 
+/// Tokens one frame is counted at for a model that reads video itself but reports no image cost
+/// ([`ModelLimits::for_video_model`]): about a 448-pixel frame for the Qwen-VL family (32-pixel
+/// merged patches, 14 x 14 = 196) with room to spare. Ymir 0.25 reports the real cost.
+pub const VIDEO_FRAME_TOKENS: u32 = 256;
+/// Longest edge, in pixels, of the frames sampled for such a model.
+pub const VIDEO_FRAME_EDGE: u32 = 448;
 /// Largest clip read from disk. A limit on what is *read*; what travels is bounded by the plan.
 pub const MAX_CLIP_BYTES: u64 = 500 * 1024 * 1024;
 /// Largest clip copied into its message for linked devices ([`VideoPrefs::store_clip`]). Larger
@@ -93,6 +99,36 @@ impl ModelLimits {
         }
         if self.context_tokens.is_none() {
             out.push("context size");
+        }
+        out
+    }
+
+    /// The image cost is neither reported nor set: what [`for_video_model`](Self::for_video_model)
+    /// fills in for a model that reads video itself.
+    pub fn image_cost_unknown(&self) -> bool {
+        self.media.image_tokens.is_none() && self.media.image_patch.is_none()
+    }
+
+    /// For a model that reads video itself (`video`) and reports its video limits, but whose image
+    /// cost nobody reported (a video model is often not marked for images, so Ymir before 0.25
+    /// reports no `image_tokens` for it): its frames are sized from its video limits instead of
+    /// refusing. Each frame is taken at
+    /// [`VIDEO_FRAME_EDGE`] pixels on its longer edge (or the model's smaller edge) and counted at
+    /// [`VIDEO_FRAME_TOKENS`] tokens, and no more frames than the model reads from a whole clip
+    /// (`video_frames_per_minute` over `video_max_seconds`) are sent. Anything reported or set by
+    /// the user is kept as is; a model that doesn't read video is unchanged.
+    pub fn for_video_model(self, video: bool) -> ModelLimits {
+        let m = &self.media;
+        let video_limits = m.video_max_seconds.is_some() || m.video_frames_per_minute.is_some();
+        if !video || !video_limits || !self.image_cost_unknown() {
+            return self;
+        }
+        let mut out = self;
+        out.media.image_tokens = Some(VIDEO_FRAME_TOKENS);
+        out.media.image_edge = lower(out.media.image_edge, Some(VIDEO_FRAME_EDGE));
+        if let (None, Some(per_min), Some(secs)) = (out.media.max_images, out.media.video_frames_per_minute, out.media.video_max_seconds) {
+            let n = (u64::from(per_min) * u64::from(secs)).div_ceil(60).clamp(1, u64::from(u32::MAX));
+            out.media.max_images = Some(n as u32);
         }
         out
     }
@@ -195,10 +231,17 @@ impl LimitsView {
         Self { model: model.into(), effective: reported.with_override(&user), reported, user, video: false }
     }
 
-    /// With whether the model reads video itself.
+    /// With whether the model reads video itself: then a missing image cost is estimated from its
+    /// video limits ([`ModelLimits::for_video_model`]) rather than blocking video.
     pub fn with_video(mut self, video: bool) -> Self {
         self.video = video;
+        self.effective = self.reported.with_override(&self.user).for_video_model(video);
         self
+    }
+
+    /// The image cost is the estimate for a video model, not a reported or user number.
+    pub fn estimated(&self) -> bool {
+        self.effective != self.reported.with_override(&self.user)
     }
 
     /// What the chip says about sending clips whole: empty for a model that doesn't read video,
@@ -239,8 +282,9 @@ impl LimitsView {
         let yours =
             if yours.is_empty() { String::new() } else { format!(" · yours: {}", yours.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")) };
         let whole = self.whole_note();
+        let estimated = if self.estimated() { " · frame cost estimated" } else { "" };
         if self.ready() {
-            format!("video ready ({}{yours}){whole}", self.effective.describe())
+            format!("video ready ({}{yours}{estimated}){whole}", self.effective.describe())
         } else {
             format!("video needs {}: set limits for {}{yours}{whole}", join_and(&self.effective.missing()), self.model)
         }
@@ -1772,6 +1816,41 @@ mod tests {
         assert_eq!(view.effective.media.max_images, Some(4), "never loosened");
         assert_eq!(view.ignored(&user), ["max_images"]);
         assert!(view.chip().starts_with("video ready (context 8192, image_tokens 256, max_images 4 · yours: "), "{}", view.chip());
+    }
+
+    /// qwen3-vl-8b on Ymir 0.24: reads video (vision false), reports its context and video limits
+    /// but no image cost. Its frames are sized from the video limits instead of refusing.
+    #[test]
+    fn a_video_model_without_an_image_cost_is_sized_from_its_video_limits() {
+        let video_limits = MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120);
+        let reported = ModelLimits::new(Some(32_768), video_limits);
+        assert_eq!(reported.missing(), ["image cost"]);
+
+        let sized = reported.for_video_model(true);
+        assert!(sized.missing().is_empty(), "{sized:?}");
+        assert_eq!(sized.media.image_tokens, Some(VIDEO_FRAME_TOKENS));
+        assert_eq!(sized.media.image_edge, Some(VIDEO_FRAME_EDGE));
+        assert_eq!(sized.media.max_images, Some(120), "120 a minute over 60 s");
+        assert_eq!(sized.media.video_max_seconds, Some(60), "the rest as reported");
+
+        // Not for a model that doesn't read video, one with no video limits, or a known cost.
+        assert_eq!(reported.for_video_model(false), reported);
+        let bare = ModelLimits::new(Some(32_768), MediaLimits::new());
+        assert_eq!(bare.for_video_model(true), bare);
+        let costed = ModelLimits::new(Some(32_768), video_limits.with_image_tokens(64).with_max_images(8));
+        assert_eq!(costed.for_video_model(true), costed);
+        // A smaller edge or frame count the model reports or the user sets is kept.
+        let tight = ModelLimits::new(Some(32_768), video_limits.with_image_edge(256).with_max_images(10)).for_video_model(true);
+        assert_eq!((tight.media.image_edge, tight.media.max_images), (Some(256), Some(10)));
+
+        // The chip is ready and says the frame cost is an estimate; a clip plans frames.
+        let view = LimitsView::new("qwen3-vl-8b", reported, ModelLimits::default()).with_video(true);
+        assert!(view.ready() && view.estimated(), "{view:?}");
+        assert!(view.chip().contains("frame cost estimated") && view.chip().contains("whole clips up to 60 s"), "{}", view.chip());
+        assert!(!LimitsView::new("qwen3-vl-8b", reported, ModelLimits::default()).ready(), "without video it still needs a cost");
+        let src = FakeSource::new(4_000, false);
+        let s = sample("clip.mp4", &src, "qwen3-vl-8b", &sized, &VideoPrefs::default(), 100, false).unwrap();
+        assert!(!s.frames.is_empty() && s.frames.len() <= 120, "{}", s.summary);
     }
 
     /// Real ffmpeg against a clip made at test time (no fixture checked in); run with `--ignored`

@@ -1297,7 +1297,17 @@ class _ThinkingState extends State<_Thinking> {
     final elapsed = now && since != null
         ? DateTime.now().difference(since).inMilliseconds
         : (widget.message.thinkingMs?.toInt() ?? 0);
-    final title = widget.controller.api.thinkingLabel(elapsed, !now);
+    var title = widget.controller.api.thinkingLabel(elapsed, !now);
+    // Folded, a one-line headline: the provider's summary, else the reasoning's first line.
+    if (!open && !now) {
+      final headline =
+          widget.message.thinkingHeadline ??
+          widget.controller.api.thinkingHeadline(
+            widget.message.reasoningSummary,
+            widget.message.reasoning,
+          );
+      if (headline != null) title = '$title · $headline';
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 6),
       child: Column(
@@ -1310,6 +1320,8 @@ class _ThinkingState extends State<_Thinking> {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Text(
                 '${open ? '▾' : '▸'} $title',
+                maxLines: open ? null : 1,
+                overflow: open ? null : TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
                   color: BragiColors.textSecondary,
@@ -1329,16 +1341,40 @@ class _ThinkingState extends State<_Thinking> {
               ),
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: BragiColors.textSecondary),
-                child: MarkdownView(
-                  key: const Key('thinking-markdown'),
-                  doc: widget.controller.markdown(
-                    widget.message.reasoning.trim(),
-                    now,
-                  ),
-                ),
+                child: _pages(now),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// The whole reasoning. A short one is one Markdown view; a long one is split into pages
+  /// (bragi-core's `think::pages`) in a scrolling box that builds only the pages in view, and
+  /// only the page still growing is parsed again while the model reasons.
+  Widget _pages(bool now) {
+    final c = widget.controller;
+    final text = widget.message.reasoning.trim();
+    final pages = c.thinkingPages(text);
+    if (pages.length <= 1) {
+      return MarkdownView(
+        key: const Key('thinking-markdown'),
+        doc: c.markdown(text, now),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 420),
+      child: Scrollbar(
+        child: ListView.builder(
+          key: const Key('thinking-pages'),
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          itemCount: pages.length,
+          itemBuilder: (_, i) => MarkdownView(
+            key: ValueKey('thinking-page-$i'),
+            doc: c.markdown(pages[i], now && i == pages.length - 1),
+          ),
+        ),
       ),
     );
   }
