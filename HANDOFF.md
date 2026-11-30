@@ -2,6 +2,12 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-30 11:50 EST: unlinked OpenAI test compile fix
+
+`a3afa64` on `feat/ymir-optional`. The new unlinked-endpoint test used `unwrap_err()`, which needs `ChatHandle: Debug`. It now uses `.err().unwrap()`, like the existing unpaired send test. The focused `cargo test -p bragi-core --offline unlinked_` failed to compile with E0277 (~35 minutes at nice 19 while Infra held the heavy-build lock). The tests have not been re-run yet.
+
+**Next:** re-run those tests, clippy, the full suite and the Flutter setup test, then merge and release.
+
 ## 2026-11-30 11:26 EST: Ymir link is optional (WIP on feat/ymir-optional)
 
 `d5bb2c0` on `feat/ymir-optional` (not merged). A Ymir / Weirdnet link is no longer required. The first-run page in the desktop app, the terminal app and the Flutter apps offers Connect OpenAI (API key, optional base URL, model; defaults to https://api.openai.com/v1, offered alongside the pool) and Link Ymir, and is shown only when there is no link and no OpenAI connection (an on-device model that is ready also skips it). Chat, the target picker and history work with only an OpenAI-compatible endpoint. Unlinked conversations are kept as local JSON files and are imported onto the context store when the device later links. The default target is the first enabled endpoint (alongside first) when the pool cannot be reached. Docs, README, CHANGELOG, the getting-started site page and the Android scenario script were updated.
