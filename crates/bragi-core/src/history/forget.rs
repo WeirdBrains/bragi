@@ -56,9 +56,17 @@ impl History {
                 gone.push(m.clone());
             }
         }
-        let store = self.store()?;
-        for m in &gone {
-            store.delete_message(conversation, &m.id).map_err(storage)?;
+        match self.store_opt() {
+            Some(store) => {
+                for m in &gone {
+                    store.delete_message(conversation, &m.id).map_err(storage)?;
+                }
+            }
+            None => {
+                let mut left = c.clone();
+                left.messages.retain(|m| !gone.iter().any(|g| g.id == m.id));
+                self.save_local(&left)?;
+            }
         }
         let first = c.messages.iter().find(|m| m.role == Role::User);
         if let Some(first) = first.filter(|f| gone.iter().any(|g| g.id == f.id) && c.title == title_for(&f.text)) {
@@ -77,19 +85,22 @@ impl History {
 
     /// Deletes conversations `ids`; nothing is deleted when one of them isn't there.
     pub fn delete_conversations(&self, ids: &[String]) -> Result<Deleted> {
-        let store = self.store()?;
+        let store = self.store_opt();
         let mut gone = Vec::new();
         for id in ids {
             if !valid_id(id) {
                 return Err(not_found(id));
             }
-            let c = store.load(id).ok_or_else(|| not_found(id))?;
+            let c = self.load(id)?;
             if !gone.iter().any(|g: &Conversation| g.id == c.id) {
-                gone.push(from_conversation(&c));
+                gone.push(c);
             }
         }
         for c in &gone {
-            store.delete(&c.id).map_err(storage)?;
+            match &store {
+                Some(store) => store.delete(&c.id).map_err(storage)?,
+                None => self.delete_local(&c.id)?,
+            }
         }
         let ids: Vec<&str> = gone.iter().map(|c| c.id.as_str()).collect();
         self.forget_imported(&ids);
@@ -101,11 +112,16 @@ impl History {
 
     /// Deletes every conversation, with no undo, and the files B1 left behind. Returns how many.
     pub fn clear(&self) -> Result<usize> {
-        let store = self.store()?;
-        let all = store.list();
-        for c in &all {
-            store.delete(&c.id).map_err(storage)?;
-        }
+        let n = match self.store_opt() {
+            Some(store) => {
+                let all = store.list();
+                for c in &all {
+                    store.delete(&c.id).map_err(storage)?;
+                }
+                all.len()
+            }
+            None => self.list_local().len(),
+        };
         *self.undo.lock().unwrap_or_else(|e| e.into_inner()) = None;
         for d in [imported_dir(&self.history_dir()), self.history_dir()] {
             if d.exists()
@@ -115,7 +131,7 @@ impl History {
             }
         }
         self.compact();
-        Ok(all.len())
+        Ok(n)
     }
 
     /// Puts back what the delete `token` names, if it is still the last one and in time. Returns

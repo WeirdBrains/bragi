@@ -437,7 +437,7 @@ fn hints(app: &App) -> &'static [(&'static str, &'static str)] {
             &[("↑↓", "move"), ("Enter", "open/fold"), ("n", "folder"), ("m", "move"), ("r", "rename"), ("d", "delete"), ("^B", "back")]
         }
         View::Chat => &[("Enter", "send"), ("Tab", "code mode"), ("^B", "chats"), ("^O", "target"), ("^K", "thinking"), ("F1", "help")],
-        View::Link => &[("s", "show a code"), ("c", "copy"), ("Enter", "open/add"), ("Esc", "back")],
+        View::Link => &[("o", "OpenAI"), ("s", "link Ymir"), ("c", "copy"), ("Enter", "open/add"), ("Esc", "back")],
         View::Code => match app.code.phase {
             Phase::Review => {
                 &[("y", "accept"), ("n", "reject"), ("↑↓", "hunks"), ("a", "all"), ("r", "none"), ("v", "view"), ("w", "write"), ("Esc", "discard")]
@@ -1248,7 +1248,7 @@ fn draw_link(f: &mut Frame, app: &mut App, hits: &mut HitMap, area: Rect) {
     } else {
         match &app.state.pair {
             PairState::Unpaired => {
-                push(&mut lines, "Two ways:", t.text().add_modifier(Modifier::BOLD));
+                push(&mut lines, "Ymir is optional. Two ways to start chatting:", t.text().add_modifier(Modifier::BOLD));
                 lines.push(Line::raw(""));
                 let step = |lines: &mut Vec<Line<'static>>, n: &str, text: &str| {
                     for (i, l) in wrap(text, w.saturating_sub(5)).into_iter().enumerate() {
@@ -1259,10 +1259,14 @@ fn draw_link(f: &mut Frame, app: &mut App, hits: &mut HitMap, area: Rect) {
                 step(
                     &mut lines,
                     "1",
-                    "Press s to show a link code here, then open it on a device that is already linked (on a Ymir node: ymirctl pool add CODE; in Bragi: Link a device).",
+                    "Press o to connect an OpenAI-compatible API (key, optional address and model). You can add a Ymir link later in Settings.",
                 );
                 lines.push(Line::raw(""));
-                step(&mut lines, "2", "Or paste a code shown by another device below and press Enter.");
+                step(
+                    &mut lines,
+                    "2",
+                    "Press s to show a link code, then open it on a device that is already linked (on a Ymir node: ymirctl pool add CODE; in Bragi: Link a device). Or paste a code shown by another device below and press Enter.",
+                );
                 lines.push(Line::raw(""));
                 push(
                     &mut lines,
@@ -1358,7 +1362,9 @@ fn draw_link(f: &mut Frame, app: &mut App, hits: &mut HitMap, area: Rect) {
         b
     } else {
         match &app.state.pair {
-            PairState::Unpaired | PairState::Failed { .. } => vec![ok("s Show a code", 's', t.pill(t.bg, t.accent)), esc("Back")],
+            PairState::Unpaired | PairState::Failed { .. } => {
+                vec![ok("o OpenAI", 'o', t.pill(t.bg, t.accent)), ok("s Link Ymir", 's', t.pill(t.bg, t.accent)), esc("Back")]
+            }
             PairState::Offering { .. } => vec![ok("c Copy", 'c', t.pill(t.bg, t.accent)), esc("Cancel")],
             PairState::Waiting { .. } => vec![esc("Cancel")],
             _ => vec![esc("Back")],

@@ -244,3 +244,42 @@ async fn a_providers_reasoning_summary_is_kept_beside_the_whole_reasoning() {
     assert_eq!(m.reasoning_summary.as_deref(), Some("Listed the divisors"));
     assert_eq!(bragi_core::think::headline(m.reasoning_summary.as_deref(), &m.reasoning).as_deref(), Some("Listed the divisors"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn unlinked_openai_endpoint_is_enough_to_chat() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = Core::start(bragi_core::Config::new(tmp.path().join("app"), "t")).unwrap();
+    assert!(core.needs_setup());
+    assert!(!core.has_openai() && !core.can_chat_without_link());
+    assert!(core.targets().is_empty());
+    assert_eq!(core.send(None, "hi", None).unwrap_err().kind, ErrorKind::NotPaired);
+    assert!(core.conversations(0, 10).unwrap().is_empty());
+
+    let mock = mock_openai(Some("sk-open"), vec!["mock-1"], Chat::Words(vec!["Hello ", "from ", "OpenAI"])).await;
+    let v = core.add_endpoint(input("OpenAI", &mock.url, EndpointMode::Alongside), Some("sk-open".into())).unwrap();
+    assert!(core.has_openai() && core.can_chat_without_link() && !core.needs_setup());
+    assert!(!core.has_identity());
+    let targets = core.targets();
+    assert_eq!(targets.len(), 1);
+    assert!(matches!(&targets[0].target, Target::Endpoint { id, model } if id == &v.id && model == "mock-1"));
+    assert!(!targets.iter().any(|t| matches!(t.target, Target::Pool)), "no pool until this device is linked");
+
+    let mut h = core.send(None, "hi", None).unwrap();
+    let conv = h.conversation_id.clone();
+    let events = drain(&mut h).await;
+    assert_eq!(answer_text(&events), "Hello from OpenAI", "{events:?}");
+    let c = core.conversation(&conv).unwrap();
+    assert_eq!(c.messages[1].text, "Hello from OpenAI");
+    assert_eq!(c.messages[1].node.as_deref(), Some("OpenAI"));
+    assert_eq!(core.sessions(0, 10).unwrap()[0].target, Some(Target::Endpoint { id: v.id.clone(), model: "mock-1".into() }));
+
+    // A fallback-only endpoint is also enough when nothing is linked.
+    let tmp = tempfile::tempdir().unwrap();
+    let core = Core::start(bragi_core::Config::new(tmp.path().join("app"), "t")).unwrap();
+    let mock = mock_openai(None, vec!["mock-1"], Chat::Words(vec!["via ", "fallback"])).await;
+    core.add_endpoint(input("Local", &mock.url, EndpointMode::Fallback), None).unwrap();
+    assert!(core.has_openai() && !core.needs_setup());
+    assert_eq!(core.targets().len(), 1);
+    let mut h = core.send(None, "hi", None).unwrap();
+    assert_eq!(answer_text(&drain(&mut h).await), "via fallback");
+}

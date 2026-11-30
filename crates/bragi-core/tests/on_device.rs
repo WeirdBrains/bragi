@@ -104,7 +104,7 @@ async fn off_by_default_and_nothing_downloads_without_consent() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_consented_download_then_chats_on_this_device() {
     let tmp = tempfile::tempdir().unwrap();
-    // History lives on the context store, so chats need a linked device; its pool stays the default.
+    // A linked device: the pool stays the default target, even when the on-device model is ready.
     let (core, _demo) = linked(tmp.path()).await;
     let url = hub(200_000, Duration::ZERO);
     core.set_on_device_source(&url, vec![tiny(200_000)]);

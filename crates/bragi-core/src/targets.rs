@@ -128,6 +128,22 @@ impl Core {
         self.inner.endpoints.views()
     }
 
+    /// An enabled OpenAI-compatible endpoint is configured (a key is optional: some local
+    /// servers have none).
+    pub fn has_openai(&self) -> bool {
+        self.inner.endpoints.list().iter().any(|e| e.enabled)
+    }
+
+    /// Chat can run without a Weirdnet link: an OpenAI endpoint, or an on-device model, is ready.
+    pub fn can_chat_without_link(&self) -> bool {
+        self.has_openai() || self.on_device_ready().is_some()
+    }
+
+    /// The empty setup page: this device has never been linked, and nothing else can answer yet.
+    pub fn needs_setup(&self) -> bool {
+        !self.has_identity() && !self.can_chat_without_link()
+    }
+
     /// Adds an endpoint. `api_key` is optional and is sealed on disk; it is never returned.
     pub fn add_endpoint(&self, input: EndpointInput, api_key: Option<String>) -> Result<EndpointView> {
         self.inner.endpoints.add(input, api_key)
@@ -192,8 +208,18 @@ impl Core {
     /// What a new session can be bound to: the pool, then each enabled endpoint that is offered
     /// alongside it (with its default model; `endpoint_models` lists the rest).
     pub fn targets(&self) -> Vec<TargetOption> {
-        let mut v = vec![TargetOption { target: Target::Pool, label: "Weirdnet pool".into() }];
-        for e in self.inner.endpoints.list().into_iter().filter(|e| e.enabled && e.mode == EndpointMode::Alongside) {
+        let mut v = Vec::new();
+        // The pool is only a real choice when this device has a Weirdnet identity.
+        if self.has_identity() {
+            v.push(TargetOption { target: Target::Pool, label: "Weirdnet pool".into() });
+        }
+        let linked = !v.is_empty();
+        for e in self.inner.endpoints.list().into_iter().filter(|e| e.enabled) {
+            // Linked: only endpoints offered alongside the pool. Unlinked: fallbacks too, they are
+            // the path to a model.
+            if linked && e.mode != EndpointMode::Alongside {
+                continue;
+            }
             let model = e.model.clone().unwrap_or_default();
             let label = if model.is_empty() { e.name.clone() } else { format!("{} · {model}", e.name) };
             v.push(TargetOption { target: Target::Endpoint { id: e.id, model }, label });
@@ -292,8 +318,8 @@ impl Core {
     // ---- Sending ----
 
     /// [`send_with`](Core::send_with) to a target. With `target` `None` a session uses the one it
-    /// is bound to, and a new one the default: the pool when this device is linked, else the first
-    /// endpoint offered alongside it. A new session is bound to the target it was sent to. A
+    /// is bound to, and a new one the default: the pool when this device can reach it, else the
+    /// first enabled endpoint (alongside first), else the on-device model. A new session is bound to the target it was sent to. A
     /// session whose endpoint was deleted must be given a target (it is then bound to it).
     pub fn send_to(
         &self,
@@ -424,10 +450,16 @@ impl Core {
     }
 
     fn default_target(&self) -> Target {
-        if self.net().is_err()
-            && let Some(t) = self.targets().into_iter().nth(1)
-        {
-            return t.target;
+        if self.net().is_ok() {
+            return Target::Pool;
+        }
+        let enabled: Vec<_> = self.inner.endpoints.list().into_iter().filter(|e| e.enabled).collect();
+        let pick = enabled.iter().find(|e| e.mode == EndpointMode::Alongside).or(enabled.first());
+        if let Some(e) = pick {
+            return Target::Endpoint { id: e.id.clone(), model: e.model.clone().unwrap_or_default() };
+        }
+        if let Some(m) = self.on_device_ready() {
+            return Target::Device { model: m.id };
         }
         Target::Pool
     }

@@ -124,13 +124,17 @@ impl Session {
         Ok(Self { core, home, demo: Some(node), _lock: None, _scratch: Some(scratch), _runtime: Some(rt) })
     }
 
-    /// Waits until this device is linked, online and sees at least one model (the demo links
-    /// itself; a real profile must be linked first).
+    /// Waits until this device can chat: linked, online and seeing a model, or an OpenAI
+    /// endpoint / on-device model is already configured (Ymir is optional). The demo links
+    /// itself; a real profile with no endpoint must be linked first.
     pub fn ready(&self, timeout: Duration) -> Result<(), String> {
         let deadline = Instant::now() + timeout;
         let mut offered = false;
         loop {
             let s = self.core.state();
+            if self.demo.is_none() && self.core.can_chat_without_link() {
+                return Ok(());
+            }
             match &s.pair {
                 PairState::Linked { .. } if s.online && !s.catalog.models.is_empty() => return Ok(()),
                 PairState::Unpaired if self.demo.is_some() && !offered => {

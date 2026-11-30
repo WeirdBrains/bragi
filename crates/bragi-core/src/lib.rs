@@ -63,7 +63,7 @@ pub use crate::core::{
     AppState, ChatHandle, Config, Core, LinkCheck, NODE_ADDED, NODE_FOUND_SHOWN, NODE_SEARCH_LIMIT, NodeSearch, PEERS_FILE, PairState, SCHEME,
     ServerRole, Transport, is_node_address, is_server_link, merge_turns, node_config, normalize_link,
 };
-pub use crate::endpoints::{Endpoint, EndpointInput, EndpointMode, EndpointView, KeyChange};
+pub use crate::endpoints::{Endpoint, EndpointInput, EndpointMode, EndpointView, KeyChange, OPENAI_DEFAULT_NAME, OPENAI_DEFAULT_URL};
 pub use crate::error::{CoreError, ErrorKind, Result};
 pub use crate::files::{ChatFile, FileKind, FileOrigin};
 pub use crate::history::{ChatMessage, Conversation, ConversationSummary, Deleted, MessageState, Mode, Role, UNDO_MS};

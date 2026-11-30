@@ -6,6 +6,11 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Ymir / Weirdnet link is optional. The first-run page offers Connect OpenAI (API key, optional base URL, model) as well as Link Ymir, and is shown only when there is no link and no OpenAI connection. Chat, history and the target picker work with only an OpenAI-compatible endpoint; history stays on the device until it is later linked.
+
+
 ## [0.19.1] - 2026-11-29
 
 ### Fixed

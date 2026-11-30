@@ -274,8 +274,8 @@ impl App {
         app.sidebar_collapsed = app.core.appearance().preference().sidebar_collapsed;
         app.code.history = bragi_core::prompt_history::PromptHistory::open(bragi_core::prompt_history::file_for(home, Some(&app.code.root)));
         // A linked device goes online in the background: give it a moment before showing the
-        // link screen.
-        if !linked(&state) && !app.core.has_identity() {
+        // setup screen. An OpenAI endpoint (or an on-device model) is enough; Ymir is optional.
+        if !linked(&state) && app.core.needs_setup() {
             app.view = View::Link;
             app.auto_link = true;
         }
@@ -1488,6 +1488,10 @@ impl App {
                         let warn = if v.insecure { " Plain http to another machine: the key and chats can be read on the way." } else { "" };
                         self.say(format!("Saved {} ({}).{warn}", v.name, mode_words(v.mode)));
                         self.reload();
+                        if self.core.can_chat_without_link() && !linked(&self.state) {
+                            self.view = View::Chat;
+                            self.back = View::Chat;
+                        }
                         self.settings.sel = self.settings.endpoints.iter().position(|e| e.id == v.id).unwrap_or(0);
                     }
                     Err(e) => {
@@ -1533,6 +1537,11 @@ impl App {
             (PairState::Offering { .. } | PairState::Confirm { .. } | PairState::Waiting { .. }, KeyCode::Esc) if empty => {
                 self.core.pair_cancel();
                 self.say("Stopped linking.");
+            }
+            (PairState::Unpaired | PairState::Failed { .. }, KeyCode::Char('o')) if empty => {
+                self.open(View::Settings);
+                self.settings.form = Some(Form::openai());
+                self.say("Connect an OpenAI-compatible API: type the key, Enter saves.");
             }
             (PairState::Unpaired | PairState::Failed { .. }, KeyCode::Char('s')) if empty => {
                 let (core, tx) = (self.core.clone(), self.jobs.0.clone());

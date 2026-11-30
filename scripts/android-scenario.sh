@@ -89,8 +89,8 @@ type_prompt() {
   # Hide the keyboard (and its autocorrect) before the Send tap and the screenshots.
   adb shell input keyevent 111
 }
-wait_text "Show a link code"; shot 01-unpaired
-tap_text "Show a link code"; wait_text "Open this code\|They match"; shot 02-code 0
+wait_text "Link Ymir"; shot 01-unpaired
+tap_text "Link Ymir"; wait_text "Open this code\|They match"; shot 02-code 0
 wait_text "They match"; shot 03-check 0.3
 tap_text "They match"
 wait_text "gemma-4-e4b"; shot 04-models 1.5

@@ -1,6 +1,8 @@
 //! History (B4): conversations live on the shared context store ([`crate::context`]), so they
 //! follow the user between devices. B1's local files (`<dir>/history/*.json`) are imported the
-//! first time a linked device opens the store. The shapes here are what the shells draw.
+//! first time a linked device opens the store. A device that isn't linked (it chats through an
+//! OpenAI-compatible endpoint only) keeps its conversations in those same local files, so they
+//! move onto the store when it links. The shapes here are what the shells draw.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -205,8 +207,8 @@ pub fn title_for(prompt: &str) -> String {
     if t.is_empty() { "New chat".into() } else { t }
 }
 
-/// Conversations by id, over the context store once the device is linked. Before that there is
-/// no history: chatting needs a link anyway.
+/// Conversations by id, over the context store once the device is linked. Before that they are
+/// local files in `<dir>/history/` (imported when the device links).
 pub struct History {
     dir: Mutex<PathBuf>,
     store: RwLock<Option<Arc<ContextStore>>>,
@@ -355,6 +357,61 @@ impl History {
         n
     }
 
+    fn store_opt(&self) -> Option<Arc<ContextStore>> {
+        self.store.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn local_path(&self, id: &str) -> PathBuf {
+        self.history_dir().join(format!("{id}.json"))
+    }
+
+    fn load_local(&self, id: &str) -> Result<Conversation> {
+        let b = std::fs::read(self.local_path(id)).map_err(|_| not_found(id))?;
+        serde_json::from_slice(&b).map_err(storage)
+    }
+
+    /// Writes a conversation of an unlinked device. A message without an id gets one; one already
+    /// saved at the same place keeps its id.
+    fn save_local(&self, c: &Conversation) -> Result<()> {
+        let before = self.load_local(&c.id).ok();
+        let mut c = c.clone();
+        for i in 0..c.messages.len() {
+            if !c.messages[i].id.is_empty() {
+                continue;
+            }
+            let (at, role) = (c.messages[i].at_ms, c.messages[i].role);
+            let reuse = before
+                .as_ref()
+                .and_then(|b| b.messages.get(i))
+                .filter(|m| m.at_ms == at && m.role == role && !m.id.is_empty())
+                .map(|m| m.id.clone())
+                .filter(|id| !c.messages.iter().any(|x| &x.id == id));
+            c.messages[i].id = reuse.unwrap_or_else(|| self.new_message_id(at, i));
+        }
+        let dir = self.history_dir();
+        std::fs::create_dir_all(&dir)?;
+        let bytes = serde_json::to_vec(&c).map_err(storage)?;
+        crate::identity::write_private_file(&self.local_path(&c.id), &bytes)?;
+        Ok(())
+    }
+
+    fn list_local(&self) -> Vec<Conversation> {
+        let Ok(rd) = std::fs::read_dir(self.history_dir()) else { return Vec::new() };
+        let mut all: Vec<Conversation> = rd
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .filter_map(|e| std::fs::read(e.path()).ok())
+            .filter_map(|b| serde_json::from_slice::<Conversation>(&b).ok())
+            .filter(|c| valid_id(&c.id))
+            .collect();
+        all.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
+        all
+    }
+
+    fn delete_local(&self, id: &str) -> Result<()> {
+        std::fs::remove_file(self.local_path(id)).map_err(storage)
+    }
+
     fn store(&self) -> Result<Arc<ContextStore>> {
         self.store
             .read()
@@ -392,7 +449,10 @@ impl History {
         if !valid_id(id) {
             return Err(not_found(id));
         }
-        self.store()?.load(id).map(|c| from_conversation(&c)).ok_or_else(|| not_found(id))
+        match self.store_opt() {
+            Some(s) => s.load(id).map(|c| from_conversation(&c)).ok_or_else(|| not_found(id)),
+            None => self.load_local(id),
+        }
     }
 
     /// Writes what changed: the title and times, and every message whose record differs. A
@@ -401,7 +461,7 @@ impl History {
         if !valid_id(&c.id) {
             return Err(not_found(&c.id));
         }
-        let store = self.store()?;
+        let Some(store) = self.store_opt() else { return self.save_local(c) };
         let current = store.load(&c.id);
         let mut meta = current.as_ref().map(|s| s.meta.clone()).unwrap_or_default();
         let before = meta.clone();
@@ -446,7 +506,10 @@ impl History {
 
     /// Newest first: `offset` and `limit` page through them.
     pub fn page(&self, offset: usize, limit: usize) -> Result<Vec<ConversationSummary>> {
-        Ok(self.store()?.list().iter().map(|c| from_conversation(c).summary()).skip(offset).take(limit).collect())
+        Ok(match self.store_opt() {
+            Some(s) => s.list().iter().map(|c| from_conversation(c).summary()).skip(offset).take(limit).collect(),
+            None => self.list_local().iter().map(Conversation::summary).skip(offset).take(limit).collect(),
+        })
     }
 
     /// Writes what was waiting for the first key (see [`ContextStore::flush`]).
@@ -607,11 +670,42 @@ mod tests {
     }
 
     #[test]
-    fn unlinked_has_no_history() {
+    fn unlinked_keeps_history_locally_and_it_moves_onto_the_store_when_linked() {
         let tmp = tempfile::tempdir().unwrap();
         let h = History::open(tmp.path()).unwrap();
-        assert_eq!(h.page(0, 5).unwrap_err().kind, ErrorKind::NotPaired);
-        assert_eq!(h.load("x").unwrap_err().kind, ErrorKind::NotPaired);
+        assert!(h.page(0, 5).unwrap().is_empty());
+        assert_eq!(h.load("x").unwrap_err().kind, ErrorKind::NotFound);
+        h.save(&conv("c1", &["hi", "hello"])).unwrap();
+        let first = h.load("c1").unwrap();
+        assert!(first.messages.iter().all(|m| !m.id.is_empty()), "ids are handed out");
+        // Saving again (as a turn does while it streams) keeps the ids.
+        let mut again = conv("c1", &["hi", "hello there"]);
+        again.messages[0].id = first.messages[0].id.clone();
+        h.save(&again).unwrap();
+        let got = h.load("c1").unwrap();
+        assert_eq!(got.messages[1].id, first.messages[1].id);
+        assert_eq!(got.messages[1].text, "hello there");
+        assert_eq!(h.page(0, 5).unwrap().len(), 1);
+        // Delete one message, then the conversation, then undo.
+        h.save(&conv("c2", &["a", "b"])).unwrap();
+        let ids: Vec<String> = h.load("c2").unwrap().messages.iter().map(|m| m.id.clone()).collect();
+        h.delete_messages("c2", &ids[1..]).unwrap();
+        assert_eq!(h.load("c2").unwrap().messages.len(), 1);
+        let d = h.delete_conversations(&["c2".into()]).unwrap();
+        assert!(h.load("c2").is_err());
+        h.undo(&d.undo).unwrap();
+        assert_eq!(h.load("c2").unwrap().messages.len(), 1);
+        // Linking brings them onto the context store.
+        let id = Arc::new(Identity::create(&tmp.path().join("identity"), "t").unwrap());
+        assert_eq!(h.attach(id), 2);
+        assert_eq!(h.load("c1").unwrap().messages[1].text, "hello there");
+        assert_eq!(h.page(0, 5).unwrap().len(), 2);
+        // Training consent needs the link (it is Ymir's record).
+        let h2 = History::open(&tmp.path().join("other")).unwrap();
+        h2.save(&conv("c3", &["x"])).unwrap();
+        assert_eq!(h2.set_training("c3", true).unwrap_err().kind, ErrorKind::NotPaired);
+        assert_eq!(h2.clear().unwrap(), 1);
+        assert!(h2.page(0, 5).unwrap().is_empty());
     }
 
     #[test]

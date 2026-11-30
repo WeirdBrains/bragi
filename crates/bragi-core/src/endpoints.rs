@@ -25,6 +25,9 @@ pub const SECRETS_FILE: &str = "secrets.enc";
 pub const SECRETS_KEY_FILE: &str = "secrets.key";
 /// Most endpoints a user can keep.
 pub const MAX_ENDPOINTS: usize = 16;
+/// The usual public OpenAI Chat Completions API, offered on the empty setup page.
+pub const OPENAI_DEFAULT_NAME: &str = "OpenAI";
+pub const OPENAI_DEFAULT_URL: &str = "https://api.openai.com/v1";
 
 /// When an endpoint is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
