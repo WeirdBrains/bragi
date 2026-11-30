@@ -1,6 +1,6 @@
 # Release builds for every platform Bragi ships (docs/RELEASES.md). Runs on v* tags and by hand. It only
 # builds and uploads workflow artifacts; the GitHub release itself is made afterwards with
-# `scripts/weirdnet_release.py github VERSION` from the downloaded artifacts. All jobs run on
+# `scripts/weirdnet-release/run github VERSION` from the downloaded artifacts. All jobs run on
 # GitHub-hosted runners. Nothing is code-signed except an Android release key when its secrets exist.
 # The desktop archives and installers bundle the LGPL ffmpeg and ffprobe that scripts/build-ffmpeg.sh builds
 # on each runner from the pinned, checksummed FFmpeg tarball (docs/design/video.md, "Platform packaging"):
@@ -39,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang libclang-dev cmake pkg-config libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev \
             libxcb1-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libssl-dev libzstd-dev libdbus-1-dev libasound2-dev
-      - run: python3 scripts/weirdnet_release.py validate
+      - run: scripts/weirdnet-release/run validate
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Clippy with the on-device engine (llama.cpp), as the Linux release builds it

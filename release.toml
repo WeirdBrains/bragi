@@ -1,19 +1,19 @@
-# Bragi release config for weirdnet-project-helpers (scripts/weirdnet_release.py). docs/RELEASES.md has the
+# Bragi release config for weirdnet-project-helpers (scripts/weirdnet-release/run). docs/RELEASES.md has the
 # whole flow: cut (this file), the Release workflow builds every platform on the tag, then the `next` steps.
 #
 # CARGO_TARGET_DIR is not set here (no host paths in a public repo): export it to a scratch directory
 # outside the checkout before running the release.
-helpers = "0.4.2"
+helpers = "0.5.0"
 project = "bragi"
 require_message = true
 tag_message = "{tag}: {title}"
 next = [
   "gh run watch (the Release workflow on {tag}), then gh run download RUN -D dist/ and flatten dist/*/* into dist/",
   "Scan every file in dist/ for private details (strings | grep) before uploading",
-  "python3 scripts/weirdnet_release.py github {version}   # GitHub release with GitHub-named SHA256SUMS",
-  "python3 scripts/weirdnet_release.py assets {version}",
+  "scripts/weirdnet-release/run github {version}   # GitHub release with GitHub-named SHA256SUMS",
+  "scripts/weirdnet-release/run assets {version}",
   "packaging/arch/bragi-bin/PKGBUILD: pkgver={pkgver}, _ver={version}, both tarballs' sha256; .SRCINFO; packaging/nix/release.json",
-  "python3 scripts/weirdnet_release.py taur {version} --dry-run, then without --dry-run",
+  "scripts/weirdnet-release/run taur {version} --dry-run, then without --dry-run",
   "Website: latestVersion in site/lib/site.dart, push, check the Pages workflow and https://bragi.weirdbrains.com/download/",
 ]
 

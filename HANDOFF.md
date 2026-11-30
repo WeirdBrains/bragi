@@ -2,6 +2,18 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-29: release with the Rust weirdnet-release (helpers 0.5.0)
+
+**What changed:** Releases now go through the Rust `weirdnet-release` from weirdnet-project-helpers 0.5.0. The crate source is vendored in `scripts/weirdnet-release/` with `weirdnet-vendor` and run with `scripts/weirdnet-release/run`. The Python `scripts/weirdnet_release.py` is gone, and `release.toml` pins `helpers = "0.5.0"`. Docs, comments and any CI now name the new command.
+
+**Checks:** Before and after, run offline on the branch (no hooks, no crates.io): `validate` was identical (exit 0) and `--dry-run` was identical (exit 0) against the old Python script. `weirdnet-vendor --check` passes. `cargo metadata` shows the same workspace members, and Cargo.lock is untouched.
+
+**Not tested:** CI on GitHub (not pushed yet), a real release.
+
+**Left:** nothing for the release tool.
+
+**Next:** push when Michael approves.
+
 ## 2026-11-29 14:40 EST: v0.19.1 published, signed and on TAUR; live video check passes without max_frames
 
 [v0.19.1](https://github.com/WeirdBrains/bragi/releases/tag/v0.19.1) (`release: v0.19.1`, 85815ec, tag `v0.19.1`, cut on main 72d5598) fixes `/v1/code/chat` frame planning. Frame times stop at the clip's last decodable frame, and frames are capped at the model's frames per minute times the clip length (still within `max_images` and the context). 0.19.0 planned 94 frames for a 4 s clip, and the last one fell after the last frame. When ffmpeg returns no frame, the error now says so ("ffmpeg returned no frame of NAME at [mm:ss.d]") instead of an mjpeg encoder message. Regression tests use a 4 s, 24 fps clip (core and serve, plus an ignored real-ffmpeg test). A further test checks that a reported image cost wins over the estimate for a video model (Ymir 0.25 reports Qwen3-VL's 32 px patches and at most 16384 tokens per image), and the chip then doesn't say "frame cost estimated". fmt, clippy `-D warnings` and `cargo test --workspace` passed in the cut. Platforms passed on both branches before their `--no-ff` merges. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46294716618) passed. All 41 files were scanned: they hold only the public packager address, with no host paths or tokens. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with `E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42` (each gave "Good signature", and the key stayed there). The release has 48 files, and `assets 0.19.1` passed. bragi-bin, Nix `release.json` and the site are at 0.19.1 (6968a46; Nix and Pages are green). TAUR has bragi-bin 0.19.1-1 (dry run first), and the signing machine runs it.

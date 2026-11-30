@@ -1,22 +1,22 @@
 # Releasing Bragi
 
 Bragi releases with the shared [Weird Brains](https://weirdbrains.com) release script, vendored as
-`scripts/weirdnet_release.py` and configured in `release.toml`. Never edit the vendored copy.
+`scripts/weirdnet-release/` (run with `scripts/weirdnet-release/run`) and configured in `release.toml`. Never edit the vendored copy.
 
 ## Steps
 
 1. On a clean, pushed `main`, with `CARGO_TARGET_DIR` exported to a scratch directory:
-   `python3 scripts/weirdnet_release.py --dry-run "Title" "Added: ..."`, then without `--dry-run`. It runs
+   `scripts/weirdnet-release/run --dry-run "Title" "Added: ..."`, then without `--dry-run`. It runs
    the checks, commits `release: vX.Y.Z`, tags `vX.Y.Z` and pushes `main` and the tag in one push.
 2. The tag starts `.github/workflows/release.yml`, which builds every platform on GitHub-hosted runners
    and uploads the files as workflow artifacts. Download them into `dist/`:
    `gh run download RUN -D dist/ && find dist -mindepth 2 -type f -exec mv -t dist/ {} +`.
 3. Check every file for build-machine paths and other private details before uploading.
-4. `python3 scripts/weirdnet_release.py github X.Y.Z` creates the GitHub release with the files and a
-   `SHA256SUMS`, and `python3 scripts/weirdnet_release.py assets X.Y.Z` checks it.
+4. `scripts/weirdnet-release/run github X.Y.Z` creates the GitHub release with the files and a
+   `SHA256SUMS`, and `scripts/weirdnet-release/run assets X.Y.Z` checks it.
 5. Update `packaging/arch/bragi-bin` (`pkgver`, `_ver`, both tarballs' sha256 from `SHA256SUMS`,
    `.SRCINFO`) and `packaging/nix/release.json`, then
-   `python3 scripts/weirdnet_release.py taur X.Y.Z --dry-run` and again without `--dry-run`.
+   `scripts/weirdnet-release/run taur X.Y.Z --dry-run` and again without `--dry-run`.
 6. Bump `latestVersion` in `site/lib/site.dart` and push; check https://bragi.weirdbrains.com/download/.
 
 ## What each platform gets

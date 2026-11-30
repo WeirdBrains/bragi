@@ -50,7 +50,7 @@ needed.
 
 Packaging: `scripts/dist-linux.sh`, `dist-macos.sh`, `dist-windows.ps1`, `dist-android.sh` and
 `dist-ios.sh` build each platform's release files into `dist/`, and `.github/workflows/release.yml` runs
-them all on a release tag. Releases go through `scripts/weirdnet_release.py`; see [docs/RELEASES.md](https://github.com/WeirdBrains/bragi/blob/main/docs/RELEASES.md).
+them all on a release tag. Releases go through `scripts/weirdnet-release/run`; see [docs/RELEASES.md](https://github.com/WeirdBrains/bragi/blob/main/docs/RELEASES.md).
 
 ## The terminal app
 
