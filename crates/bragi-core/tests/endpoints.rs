@@ -252,7 +252,7 @@ async fn unlinked_openai_endpoint_is_enough_to_chat() {
     assert!(core.needs_setup());
     assert!(!core.has_openai() && !core.can_chat_without_link());
     assert!(core.targets().is_empty());
-    assert_eq!(core.send(None, "hi", None).unwrap_err().kind, ErrorKind::NotPaired);
+    assert_eq!(core.send(None, "hi", None).err().unwrap().kind, ErrorKind::NotPaired);
     assert!(core.conversations(0, 10).unwrap().is_empty());
 
     let mock = mock_openai(Some("sk-open"), vec!["mock-1"], Chat::Words(vec!["Hello ", "from ", "OpenAI"])).await;
