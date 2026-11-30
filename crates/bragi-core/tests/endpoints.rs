@@ -179,11 +179,13 @@ async fn settings_add_edit_reorder_delete() {
     let a = core.add_endpoint(input("A", "https://a.example.com/v1/", EndpointMode::Alongside), Some("ka".into())).unwrap();
     let b = core.add_endpoint(input("B", "http://b.example.com/v1", EndpointMode::Fallback), None).unwrap();
     assert!(b.insecure && !a.insecure);
-    assert_eq!(core.targets().len(), 2, "pool and the alongside endpoint");
+    assert_eq!(core.targets().len(), 2, "unlinked: both endpoints are offered, no pool");
+    assert!(!core.targets().iter().any(|t| matches!(t.target, Target::Pool)));
 
     let e = core.edit_endpoint(&a.id, input("A2", "https://a2.example.com/v1", EndpointMode::Fallback), KeyChange::Keep).unwrap();
     assert!(e.has_key && e.name == "A2" && e.mode == EndpointMode::Fallback);
-    assert_eq!(core.targets().len(), 1);
+    // Unlinked: fallbacks stay in the picker; they are the path to a model.
+    assert_eq!(core.targets().len(), 2);
     assert!(!core.edit_endpoint(&a.id, input("A2", "https://a2.example.com/v1", EndpointMode::Fallback), KeyChange::Clear).unwrap().has_key);
 
     core.move_endpoint(&b.id, 0).unwrap();
