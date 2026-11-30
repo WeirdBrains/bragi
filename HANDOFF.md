@@ -2,6 +2,12 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-30 18:51 EST: serve sessions test matches local unlinked history
+
+`6873b24` on `feat/ymir-optional`. `GET /v1/sessions` on an unlinked device now returns 200 and an empty list (history is local until a later link), not 503 `not_paired`. The bragi-serve manage test was updated. clippy `-D warnings` and the full bragi-core suite passed; the workspace suite stopped on this test. The Flutter setup test has not run.
+
+**Next:** re-run the workspace suite and the Flutter setup test, merge to main, cut the Bragi release.
+
 ## 2026-11-30 18:23 EST: unlinked targets() test matches the new picker
 
 `311b7d2` on `feat/ymir-optional`. `settings_add_edit_reorder_delete` expected one target (the pool) after both endpoints were fallbacks. Unlinked, fallbacks stay in the picker and the pool is omitted, so the length is 2. The assertion and message were updated. The full bragi-core suite, clippy, the workspace suite and the Flutter setup test have not been re-run yet (alien-blue was offline after the edit).
