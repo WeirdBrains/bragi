@@ -2,6 +2,18 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 12:25 EST: optional Ymir link merged (`feat/ymir-optional`)
+
+Michael (12-01): "Go ahead and finish the ymir-optional and merge it first". A Ymir / Weirdnet link is optional: the first-run page in every shell offers Connect OpenAI (API key, optional base URL, model) and Link Ymir, chat, history and the target picker work with only an OpenAI-compatible endpoint, and unlinked history stays on the device until it is linked (see the 2026-11-30 entries below). Finished here:
+- `crates/bragi-core/tests/modes.rs`: the code turns are built in time order with explicit times, so the store's sort (time, then id) can't put the answer before the ask when the clock ticks between them (an uncommitted fix left on the branch, now committed).
+- Merged main (the voice work, 5a026a2) into the branch; only CHANGELOG and HANDOFF conflicted (both kept).
+- `flutter analyze`'s one info (an `if` without braces in the QR painter) fixed.
+- `app/test/settings_test.dart`: the settings test waited a fixed number of turns after each save, reorder, edit and delete, and failed on a loaded machine; it now waits for the result (and `settle` gives 30 turns).
+
+**Checks:** `cargo fmt --all --check`; `cargo clippy -D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (all clean); `cargo test --locked --workspace --no-fail-fast`: 51 suites, 431 passed, 0 failed, 6 ignored. `flutter analyze`: no issues; `flutter test --dart-define=BRAGI_DEMO=true` against the branch's bridge: 27 passed (with `setup_test`). The [Platforms workflow](https://github.com/WeirdBrains/bragi/actions/runs/46690743046) passed on the branch (desktop on macOS and Windows, and iOS). No release.
+
+**Next:** cut v0.20.0 (optional Ymir link and voice) when Michael says so.
+
 ## 2026-12-01 10:25 EST: voice to text and text to voice in every shell, live speech through Ymir (`feature/ymir-vtt-ttv`)
 
 Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in"; (12-01): "Resume then complete anything outstanding". Built on weirdnet-agent 0.5.11 (the `Transcribe`/`Speak` purposes, `SpeechProfile`, `Pool::transcribe`/`speak`) and weirdnet-openai 0.2.5's audio API (Ymir's speech contract). It goes out with the next release.
