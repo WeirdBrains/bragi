@@ -2,6 +2,20 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 17:20 EST: untimed transcript fallback, after the first live speech-to-text run
+
+Michael (12-01) asked for the Ymir speech models to be tried live. A speech-to-text model (Qwen3-ASR-1.7B on vLLM) and a cloning text-to-speech model (VoxCPM2 on llama.cpp) are now in the pool, and a throwaway linked device (revoked afterwards) ran `bragi serve` against them.
+
+**Live results:** `GET /v1/voices` listed the transcriber, Kokoro and VoxCPM2 (voice design, voice cloning). `POST /v1/audio/transcriptions` turned a 9.8 s Kokoro clip back into its sentence word for word (one comma differs) in about 1.0 s warm. `POST /v1/audio/speech` with VoxCPM2 and its default voice returned a 4.2 s WAV in 3.3 s; its words transcribe back correctly. A bad preset (`alloy`) is a 400 that says VoxCPM2 has no preset voices. A cloned voice worked through `ymirctl speak --clone-audio`, not through Bragi: Bragi has no way to send a reference clip yet.
+
+**What:** one bug. Qwen3-ASR on vLLM refuses `verbose_json` (400 "Currently do not support verbose_json"), so every call that asked for timestamps failed, including the video soundtrack transcript. `Core::transcribe` ([voice_core.rs](crates/bragi-core/src/voice_core.rs)) now retries once without timestamps when a bad request comes back while they were on, and returns the text with no segments; `ClipTranscript::block` and `TranscriptView::timed_lines` already read that. A test covers when the retry happens.
+
+**Checks:** `cargo fmt --all --check`; clippy `-D warnings` on `--workspace --all-targets` and `-p bragi-desktop --no-default-features`; `cargo test --locked --workspace --no-fail-fast` (52 suites, 0 failed); `check_links.py`. Live: `verbose_json` through `bragi serve` now answers 200 with the text and empty `segments`.
+
+**Not done:** cloning from Bragi (a reference-clip picker, consent, and a saved voice once Ymir stores them); timed segments from a model that can't give them.
+
+**Next:** voice cloning in Bragi when Ymir can keep a cloned voice by name.
+
 ## 2026-12-01 16:45 EST: v0.21.0 published, signed and on TAUR
 
 Michael (12-01) "and cut a release": v0.21.0 carries the video soundtrack as a timed transcript (V5) and recording from the microphone in the desktop and Flutter apps.

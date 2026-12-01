@@ -49,6 +49,12 @@ fn remote(e: &weirdnet_agent::RemoteError) -> CoreError {
     }
 }
 
+/// Whether a failed transcription asked for timed segments the model can't give: a bad request
+/// while `timestamps` was on is worth one more try without them.
+fn retry_untimed(opts: &TranscribeOptions, e: &CoreError) -> bool {
+    opts.timestamps && e.kind == ErrorKind::BadRequest
+}
+
 const NO_TRANSCRIBER: &str =
     "None of your nodes has a model that turns speech into text yet: a Ymir node needs one with the transcribe role (weirdnet-agent 0.5.8 or later).";
 const NO_SPEAKER: &str =
@@ -99,7 +105,22 @@ impl Core {
     /// Transcribes the sound `audio` (named `name`, whose extension or first bytes say its
     /// format) at `target` (the pool when `None`). Options left unset come from
     /// [`voice_prefs`](Self::voice_prefs).
+    ///
+    /// Timed segments are asked for when `opts.timestamps` is set. A transcriber that can't give
+    /// them (Qwen3-ASR on vLLM answers 400 "do not support verbose_json") is asked again without,
+    /// and the transcript comes back untimed (no segments): the clip transcript and
+    /// [`TranscriptView::timed_lines`] already read plain text.
     pub async fn transcribe(&self, target: Option<&Target>, audio: Vec<u8>, name: &str, opts: &TranscribeOptions) -> Result<TranscriptView> {
+        match self.transcribe_once(target, audio.clone(), name, opts).await {
+            Err(e) if retry_untimed(opts, &e) => {
+                let plain = TranscribeOptions { timestamps: false, ..opts.clone() };
+                self.transcribe_once(target, audio, name, &plain).await
+            }
+            other => other,
+        }
+    }
+
+    async fn transcribe_once(&self, target: Option<&Target>, audio: Vec<u8>, name: &str, opts: &TranscribeOptions) -> Result<TranscriptView> {
         let format = voice::check_transcribe(name, &audio)?;
         let prefs = self.voice_prefs().transcribe_options();
         let opts = TranscribeOptions {
@@ -318,5 +339,21 @@ impl Core {
         }
         crate::files::write_atomic(&path, &spoken.audio)?;
         Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_timestamp_request_is_retried_once_without_them() {
+        let timed = TranscribeOptions { timestamps: true, ..Default::default() };
+        let plain = TranscribeOptions::default();
+        let refused = CoreError::new(ErrorKind::BadRequest, "Currently do not support verbose_json for qwen3-asr-1.7b");
+        assert!(retry_untimed(&timed, &refused));
+        // Nothing to drop when segments weren't asked for; other failures are not the timestamps' fault.
+        assert!(!retry_untimed(&plain, &refused));
+        assert!(!retry_untimed(&timed, &CoreError::new(ErrorKind::Unavailable, "no node")));
     }
 }
