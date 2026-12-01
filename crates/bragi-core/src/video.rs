@@ -733,7 +733,7 @@ pub struct Sampled {
     /// or the endpoint's speech-to-text model when the sound doesn't go as audio, and sent as
     /// timed lines between the frames (and beside a whole clip), so sight and speech line up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transcript: Option<ClipTranscript>,
+    pub transcript: Option<Box<ClipTranscript>>,
 }
 
 /// A clip's soundtrack as text ([`Sampled::transcript`]). Segment times are from the start of the

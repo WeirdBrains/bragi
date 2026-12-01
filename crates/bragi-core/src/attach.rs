@@ -459,11 +459,11 @@ mod tests {
             clip: None,
             stored: None,
             whole: None,
-            transcript: Some(ClipTranscript {
+            transcript: Some(Box::new(ClipTranscript {
                 model: "w".into(),
                 text: "hi there bye".into(),
                 segments: vec![seg(0, "hi"), seg(1_000, "there"), seg(2_000, " "), seg(5_000, "bye")],
-            }),
+            })),
         };
         let texts = |v: &Sampled| -> Vec<String> {
             Media::Video(v.clone())
@@ -492,7 +492,7 @@ mod tests {
         v.transcript.as_mut().unwrap().text = "  ".into();
         assert_eq!(texts(&v).len(), 7);
         // Beside a whole clip, as one block.
-        v.transcript = Some(ClipTranscript { model: "w".into(), text: "hi".into(), segments: vec![seg(1_500, "hi")] });
+        v.transcript = Some(Box::new(ClipTranscript { model: "w".into(), text: "hi".into(), segments: vec![seg(1_500, "hi")] }));
         v.whole = Some(crate::video::Whole { mime: "video/mp4".into(), bytes: 4, max_request_bytes: 1 << 20 });
         let c = content_whole("what?", &[Attachment::from_video("t.mp4", v)], "data:video/mp4;base64,AQIDBA==");
         let json = serde_json::to_string(&c).unwrap();

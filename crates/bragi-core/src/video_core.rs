@@ -346,7 +346,7 @@ impl Core {
             return Ok(false);
         }
         v.summary = v.summary.replace("sound not included", crate::video::SOUND_AS_TRANSCRIPT);
-        v.transcript = Some(said);
+        v.transcript = Some(Box::new(said));
         Ok(true)
     }
 
