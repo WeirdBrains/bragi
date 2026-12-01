@@ -2,6 +2,18 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 16:45 EST: v0.21.0 published, signed and on TAUR
+
+Michael (12-01) "and cut a release": v0.21.0 carries the video soundtrack as a timed transcript (V5) and recording from the microphone in the desktop and Flutter apps.
+
+**What:** `release: v0.21.0` (0f3f5a7, tag `v0.21.0`) with CHANGELOG's Unreleased moved to 0.21.0; the Release workflow passed on every job; the [release](https://github.com/WeirdBrains/bragi/releases/tag/v0.21.0) has 49 assets (the 42 built files, `SHA256SUMS`, the `aab` and the six Arch packages' detached signatures); the download pages' assets check passes; `bragi-bin` 0.21.0-1 is on TAUR; Nix `release.json` and the site's `latestVersion` follow (30e4ba7).
+
+**Checks:** the release script's own checks (fmt, clippy, workspace tests); all three apks and the `aab` are signed with the upload key (SHA-256 `FC:B7:61:A6:…:D1:F3:1F:CC`, `apksigner` and `keytool`); every Arch package's signature verifies; every file was scanned for private details (only the packager's public address, as in earlier releases); TAUR dry run, then the upload.
+
+**Not done:** TestFlight (by hand from a Mac, [docs/RELEASES.md](docs/RELEASES.md)); the iOS file is still the unsigned ipa.
+
+**Next:** a live speech-to-text check when the pool has a model in the transcribe role; recording in the terminal app.
+
 ## 2026-12-01 15:40 EST: record from the microphone (`feature/voice-mic`)
 
 Michael (12-01) "1-3 in order": the voice follow-ups. Sounds can now be recorded, not only attached, and then sent or turned into text with "To text".
