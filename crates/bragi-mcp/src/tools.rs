@@ -55,7 +55,8 @@ pub const RESOURCE_SESSIONS: usize = 50;
 const INSTRUCTIONS: &str = "Bragi is a chat app for the models on the user's own Weirdnet (Ymir nodes) and the OpenAI-compatible \
 endpoints in Bragi's Settings. Use bragi_chat to ask a model; the conversation is kept as a Bragi session the user also sees in the app. \
 bragi_models_list and bragi_endpoints_list show where a chat can go, bragi_sessions_list and bragi_session_get read past sessions, \
-bragi_video_probe and bragi_video_frames read a clip in the project (bragi_chat takes one as `video`), bragi_code_suggest and bragi_code_rewrite propose code changes as unified diffs (writing nothing), and bragi_status explains why nothing answers. Sessions are also resources: bragi://sessions/{id}.";
+bragi_video_probe and bragi_video_frames read a clip in the project (bragi_chat takes one as `video`), \
+bragi_transcribe turns a sound into text and bragi_speak text (or a session's answer) into audio (bragi_voices_list shows the speech models and voices), bragi_code_suggest and bragi_code_rewrite propose code changes as unified diffs (writing nothing), and bragi_status explains why nothing answers. Sessions are also resources: bragi://sessions/{id}.";
 
 pub(crate) const fn spec(name: &'static str, description: &'static str, params: &'static [Param], read_only: bool, destructive: bool) -> ToolSpec {
     ToolSpec { name, description, params, auth: false, read_only, destructive, open_world: false }
@@ -256,6 +257,7 @@ impl BragiTools {
             specs.extend_from_slice(DELETE_TOOLS);
         }
         specs.extend_from_slice(crate::video::VIDEO_TOOLS);
+        specs.extend_from_slice(crate::voice::VOICE_TOOLS);
         let ffmpeg = core.clone();
         let video_source: crate::video::VideoSourceFn =
             Arc::new(move |p: &Path| ffmpeg.video_source(p).map(|s| Box::new(s) as Box<dyn bragi_core::video::FrameSource + Send>));
@@ -535,6 +537,9 @@ impl BragiTools {
             }
             "bragi_video_probe" => self.video_probe(args).await,
             "bragi_video_frames" => self.video_frames(args).await,
+            "bragi_voices_list" => self.voices_list(args).await,
+            "bragi_transcribe" => self.transcribe(args).await,
+            "bragi_speak" => self.speak(args).await,
             "bragi_code_suggest" => self.code_suggest(args).await,
             "bragi_code_rewrite" => self.code_rewrite(args).await,
             "bragi_code_apply" => self.code_apply(args),
@@ -756,6 +761,7 @@ mod tests {
         all.extend_from_slice(WRITE_TOOLS);
         all.extend_from_slice(DELETE_TOOLS);
         all.extend_from_slice(crate::video::VIDEO_TOOLS);
+        all.extend_from_slice(crate::voice::VOICE_TOOLS);
         ToolSpec::check(&all).unwrap();
     }
 

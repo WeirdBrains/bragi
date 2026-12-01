@@ -10,6 +10,17 @@ All notable changes to Bragi are listed here. The format follows
 
 - A Ymir / Weirdnet link is optional. The first-run page offers Connect OpenAI (API key, optional base URL, model) as well as Link Ymir, and is shown only when there is no link and no OpenAI connection. Chat, history and the target picker work with only an OpenAI-compatible endpoint; history stays on the device until it is later linked.
 
+- Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
+  - Desktop: "Read aloud" under each answer plays on the chat's own player (one clip at a time, Pause to stop); "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box to edit and send.
+  - Phone and Flutter app: a Read aloud button beside Copy plays the answer on the chat's clip player; "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box. The bridge has `voice_view`, `transcribe_attachment`, `transcribe_chat_file`, `speak_message` and `speak_text`.
+  - Terminal app: `/transcribe [PATH]` (a file, or the attached sound), `/speak [TEXT]` (the last answer, or TEXT, saved as a WAV), `/listen` (opens it in the system player), `/voices` and `/voice [k=v… | clear]`.
+  - MCP: `bragi_voices_list`, `bragi_transcribe` (a project file, a data: URL, or a session's file) and `bragi_speak` (text or a session's answer, returned as audio content; `save` with `--allow-writes`).
+  - `bragi serve`: `GET|POST /v1/voices`, `POST /v1/audio/transcriptions` (OpenAI's multipart form with `json`, `verbose_json` or `text` replies, or JSON with a path or base64) and `POST /v1/audio/speech` (the audio itself, with `x-bragi-model`, `x-audio-sample-rate` and `x-bragi-duration-ms`).
+  - The demo node serves a fake transcriber and speaker, so every shell can be tried without a GPU.
+
+### Changed
+
+- weirdnet-openai 0.2.5 as a bragi-core test-only dependency, so the voice tests run Bragi against the real Ymir bridge.
 
 ## [0.19.1] - 2026-11-29
 

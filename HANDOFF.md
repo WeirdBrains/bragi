@@ -2,6 +2,32 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 10:25 EST: voice to text and text to voice in every shell, live speech through Ymir (`feature/ymir-vtt-ttv`)
+
+Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in"; (12-01): "Resume then complete anything outstanding". Built on weirdnet-agent 0.5.11 (the `Transcribe`/`Speak` purposes, `SpeechProfile`, `Pool::transcribe`/`speak`) and weirdnet-openai 0.2.5's audio API (Ymir's speech contract). It goes out with the next release.
+
+**What:**
+- [crates/bragi-core/src/voice.rs](crates/bragi-core/src/voice.rs): `VoiceView`/`VoiceModel`/`SpeechInfo` (from `SpeechProfile`), `VoicePrefs` (`k=v`, kept in `voice-prefs.json`), `TranscribeOptions`/`TranscriptView`, `SpeakOptions`/`Spoken`, `speakable` (the answer only, Markdown as plain text, code blocks left out), `split_for_speech` and `join_wavs` for a text over the model's input limit, the `/v1/models` and transcript parsers, a small multipart encoder/decoder (no new HTTP client or server features), `open_externally`.
+- [voice_core.rs](crates/bragi-core/src/voice_core.rs): `Core::{voice_view, transcribe, transcribe_file, transcribe_attachment, transcribe_chat_file, speak, speak_message, save_speech, voice_prefs, set_voice_prefs}`, to the pool or an endpoint (a chat's file or answer goes where that chat sends). A voice, format or speed the model doesn't list is refused before anything is sent. [catalog.rs](crates/bragi-core/src/catalog.rs) merges `transcribers`/`speakers` across nodes; [openai.rs](crates/bragi-core/src/openai.rs) the endpoint audio calls; [demo.rs](crates/bragi-core/src/demo.rs) a fake `whisper-large-v3-turbo` and `kokoro-82m` so every shell can be tried without a GPU.
+- Desktop ([view/voice.rs](crates/bragi-desktop/src/view/voice.rs)): Read aloud beside Copy on answers (the audio cards' deck and player), To text on sound chips and audio cards; the `--scenario` run has the steps.
+- Terminal app ([app/voice.rs](crates/bragi-tui/src/app/voice.rs)): `/transcribe [PATH]`, `/speak [TEXT]` (a WAV in the data folder), `/listen`, `/voices`, `/voice [k=v… | clear]`, in the help.
+- Flutter app: [bragi-bridge api/voice.rs](crates/bragi-bridge/src/api/voice.rs) (`voice_view`, `transcribe_attachment`, `transcribe_chat_file`, `speak_message`, `speak_text`; codegen rerun), [controller.dart](app/lib/src/controller.dart) (`readAloud` on the clip player, `transcribeChip`, `transcribeFile`, the draft for the message box), [chat_screen.dart](app/lib/src/chat_screen.dart) (Read aloud, To text chips and card buttons).
+- MCP ([voice.rs](crates/bragi-mcp/src/voice.rs)): `bragi_voices_list`, `bragi_transcribe`, `bragi_speak` (audio content; `save` only with `--allow-writes`).
+- `bragi serve` ([voice.rs](crates/bragi-serve/src/voice.rs)): `GET|POST /v1/voices`, `POST /v1/audio/transcriptions` (OpenAI multipart, or JSON), `POST /v1/audio/speech` (the audio, with `x-bragi-model`, `x-audio-sample-rate`, `x-bragi-duration-ms`).
+- weirdnet-openai 0.2.5 is a bragi-core dev-dependency: `tests/voice.rs` runs Bragi against the real Ymir bridge over an in-memory pool. [roadmap.toml](roadmap.toml) B5 mentions voice ([ROADMAP.md](ROADMAP.md) and the site regenerated).
+
+**Checks:** `cargo fmt --all --check`; `cargo clippy -D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (all clean); `cargo test --locked --workspace --no-fail-fast`: 51 suites, 430 passed, 0 failed, 6 ignored (new: core `tests/voice.rs` 4 and 8 unit tests, 2 bridge unit tests, the terminal app's scripted voice test, `bragi-mcp/tests/voice.rs`, `bragi-serve/tests/voice.rs`). `flutter analyze`: no issues. `flutter test --dart-define=BRAGI_DEMO=true` against this branch's bridge: all 26 passed, including the new `test/voice_test.dart` (settings_test's timing flake did not show). `site/tool/gen_roadmap.py --check` and `site/tool/check_links.py` pass. The desktop `--scenario` steps were not run (no display was used).
+
+**Live run (Ymir 0.26):** a throwaway Bragi (fresh data folder) was linked to the pool, ran this branch's `bragi serve` on a spare loopback port, and was revoked afterwards. `/v1/voices` listed `kokoro-82m` (loadable, 54 voices, wav and pcm16, en-us and en-gb, speed, 24 kHz) and no transcriber. `/v1/audio/speech` with `af_heart` returned a valid WAV (16-bit mono 24 kHz, 5.15 s, 1.8 s with the model loading on demand); `am_michael` at speed 1.3 gave 3.1 s in 0.44 s. Voice `alloy` and format `mp3` were refused with the voices and formats the model has (400). `/v1/audio/transcriptions` said no node has a transcriber (503): the pool has no speech-to-text model, so voice to text has run only against the demo and the weirdnet-openai bridge. Kokoro was loaded by the request and left loaded; no other model was loaded, unloaded, moved or pulled, and no node config changed.
+
+**Left:**
+- A live transcription once the pool has a model with the transcribe role (Whisper or Voxtral on a Ymir node).
+- Streaming speech (`stream_format`), voice design and cloning, multi-speaker scripts and recording from the microphone are not exposed.
+- The phone apps' Read aloud shows when the pool has a speaker; a chat on an endpoint gets it in the desktop app only.
+- Ymir's [DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md) Bragi status is for Ymir's owner to update.
+
+**Next:** a live transcription through Ymir, then microphone input.
+
 ## 2026-11-30 20:14 EST: optional Ymir local checks passed
 
 `9876551` on [`feat/ymir-optional`](https://github.com/WeirdBrains/bragi/tree/feat/ymir-optional). A Ymir / Weirdnet link is optional (see the earlier entry on this branch). These checks ran on that commit:

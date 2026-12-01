@@ -1695,7 +1695,7 @@ async fn follow_catalogs(state: watch::Sender<AppState>, nodes: Arc<LinkedNodes<
 }
 
 /// The roster's inference nodes as a pool's node source.
-struct SharedNodes(Arc<LinkedNodes<Vec<u8>, Vec<u8>>>);
+pub(crate) struct SharedNodes(pub(crate) Arc<LinkedNodes<Vec<u8>, Vec<u8>>>);
 
 #[async_trait::async_trait]
 impl weirdnet_agent::pool::NodeSource for SharedNodes {

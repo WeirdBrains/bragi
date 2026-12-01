@@ -194,6 +194,7 @@ class BragiController extends ChangeNotifier {
     try {
       final conversations = await api.conversations(0, 100);
       await _refreshSettings();
+      await _loadVoice();
       if (rev != _loadRev) return;
       this.conversations = conversations;
       final id = _openId ?? current?.id;
@@ -517,11 +518,34 @@ class BragiController extends ChangeNotifier {
   Clip? clip;
 
   /// Play or pause on an audio file's card. Another clip stops first.
-  Future<void> playFile(FileView f) async {
+  Future<void> playFile(FileView f) => _playClip(
+    f.id,
+    f.durationMs == null ? null : Duration(milliseconds: f.durationMs!.toInt()),
+    (conv) async => (f.name, await api.fileBytes(conv, f.id)),
+    'Could not play ${f.name}',
+  );
+
+  /// Read aloud, pause or go on with answer [m], on the same player as the audio cards (one clip
+  /// at a time). The speech is made by the chat's speech model on the first tap.
+  Future<void> readAloud(MessageView m) =>
+      _playClip(speechKey(m.id), null, (conv) async {
+        final s = await api.speakMessage(conv, m.id);
+        return (s.name, s.audio);
+      }, 'Could not read it aloud');
+
+  /// The clip key of answer [message]'s speech.
+  static String speechKey(String message) => '$message#speech';
+
+  Future<void> _playClip(
+    String id,
+    Duration? known,
+    Future<(String, Uint8List)> Function(String conversation) load,
+    String failed,
+  ) async {
     final conv = current?.id;
     if (conv == null) return;
     final c = clip;
-    if (c != null && c.conversation == conv && c.file == f.id) {
+    if (c != null && c.conversation == conv && c.file == id) {
       if (c.loading) return;
       final a = _audio!;
       if (c.playing) {
@@ -541,10 +565,7 @@ class BragiController extends ChangeNotifier {
     }
     await stopClip();
     await stopVideo();
-    final known = f.durationMs == null
-        ? null
-        : Duration(milliseconds: f.durationMs!.toInt());
-    final next = Clip(conversation: conv, file: f.id, duration: known);
+    final next = Clip(conversation: conv, file: id, duration: known);
     clip = next;
     notifyListeners();
     try {
@@ -562,8 +583,8 @@ class BragiController extends ChangeNotifier {
         c.position = c.duration ?? c.position;
         notifyListeners();
       });
-      final bytes = await api.fileBytes(conv, f.id);
-      final length = await a.load(f.name, bytes, known);
+      final (name, bytes) = await load(conv);
+      final length = await a.load(name, bytes, known);
       if (!identical(clip, next)) return;
       next
         ..duration = length ?? known
@@ -572,7 +593,7 @@ class BragiController extends ChangeNotifier {
       await a.play();
     } catch (e) {
       if (identical(clip, next)) clip = null;
-      notice = 'Could not play ${f.name}: $e';
+      notice = '$failed: $e';
     }
     notifyListeners();
   }
@@ -595,6 +616,85 @@ class BragiController extends ChangeNotifier {
     if (clip == null) return;
     clip = null;
     await _audio?.stop();
+  }
+
+  // ---- voice: answers read aloud (above), sounds transcribed into the message box ----
+
+  /// The pool's speech models, as last read (null: not read, or not there).
+  VoiceSummaryView? voice;
+
+  /// Whether answers can be read aloud here.
+  bool get canSpeak => voice?.canSpeak ?? false;
+
+  /// What is being transcribed: `chip:<name>` or `file:<id>`.
+  String? transcribing;
+
+  /// A transcript for the message box; the chat screen takes it ([takeDraft]).
+  String? _draft;
+
+  String? takeDraft() {
+    final d = _draft;
+    _draft = null;
+    return d;
+  }
+
+  /// Reads the speech models again (after linking, or when the pool changes).
+  Future<void> refreshVoice() async {
+    await _loadVoice();
+    notifyListeners();
+  }
+
+  Future<void> _loadVoice() async {
+    try {
+      voice = await api.voiceView(null);
+    } catch (_) {
+      voice = null;
+    }
+  }
+
+  /// Transcribes sound [index] waiting in the message box into the message box, in its place.
+  Future<void> transcribeChip(int index) async {
+    if (index >= attachments.length || transcribing != null) return;
+    final a = attachments[index];
+    await _transcribe('chip:${a.name}', a.name, () async {
+      final t = await api.transcribeAttachment(
+        a,
+        current == null ? newChatTarget : null,
+      );
+      final i = attachments.indexWhere((x) => identical(x, a));
+      if (i >= 0) attachments = [...attachments]..removeAt(i);
+      return t;
+    });
+  }
+
+  /// Transcribes audio card [f] of the chat on screen into the message box.
+  Future<void> transcribeFile(FileView f) async {
+    final conv = current?.id;
+    if (conv == null || transcribing != null) return;
+    await _transcribe(
+      'file:${f.id}',
+      f.name,
+      () => api.transcribeChatFile(conv, f.id),
+    );
+  }
+
+  Future<void> _transcribe(
+    String key,
+    String name,
+    Future<TranscriptOut> Function() run,
+  ) async {
+    transcribing = key;
+    notifyListeners();
+    try {
+      final t = await run();
+      _draft = t.draft;
+      final by = t.model.isEmpty ? '' : ' by ${t.model}';
+      notice = 'Transcribed$by into the message box: edit it, then send.';
+    } catch (e) {
+      notice = 'Could not transcribe $name: $e';
+    }
+    transcribing = null;
+    notifyListeners();
   }
 
   // ---- video (LF-43, V3): attach through the platform decoder, play inline, one clip at a time ----

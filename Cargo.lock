@@ -775,6 +775,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -1131,6 +1132,7 @@ dependencies = [
  "weirdnet-mcp",
  "weirdnet-model",
  "weirdnet-net",
+ "weirdnet-openai",
  "weirdnet-push",
  "weirdnet-sync",
  "weirdnet-themes",
@@ -5510,6 +5512,23 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin 0.9.9",
+ "version_check",
 ]
 
 [[package]]
@@ -10196,6 +10215,21 @@ dependencies = [
  "uuid",
  "weirdnet-keys",
  "zeroize",
+]
+
+[[package]]
+name = "weirdnet-openai"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5cbe96eede5ca147ce2dcdc2ac0d6fac5d35cff574fd714cedab1ccd644c6ab"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.3.4",
+ "serde_json",
+ "tokio",
+ "weirdnet-agent",
 ]
 
 [[package]]
