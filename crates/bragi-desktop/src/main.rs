@@ -16,6 +16,8 @@ mod markdown;
 #[allow(dead_code)]
 mod text_input;
 #[cfg(feature = "gui")]
+mod record;
+#[cfg(feature = "gui")]
 mod theme;
 #[cfg(feature = "gui")]
 mod video;
