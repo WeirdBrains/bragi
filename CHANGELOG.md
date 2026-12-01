@@ -6,6 +6,10 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A speech-to-text model that can't give timed segments no longer fails the request. Qwen3-ASR on vLLM answers 400 "do not support verbose_json"; `Core::transcribe` now asks again once without timestamps and returns the plain text with no segments. The video soundtrack transcript reads it as untimed lines (`Said in the clip: ...`), and `bragi serve`'s `verbose_json` reply carries empty `segments`.
+
 ## [0.21.0] - 2026-12-01
 
 ### Added
