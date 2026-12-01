@@ -2,6 +2,19 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-30 20:14 EST: optional Ymir local checks passed
+
+`9876551` on [`feat/ymir-optional`](https://github.com/WeirdBrains/bragi/tree/feat/ymir-optional). A Ymir / Weirdnet link is optional (see the earlier entry on this branch). These checks ran on that commit:
+
+- `cargo fmt --all --check` passed.
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` passed.
+- `cargo test --locked --workspace` passed (414 tests, 6 ignored).
+- Flutter `setup_test` passed (`BRAGI_BRIDGE_LIB` pointed at the debug `libbragi_bridge.so`): the first-run page offers Connect OpenAI and Link Ymir, and hides once an OpenAI endpoint is saved.
+
+The [Platforms workflow](https://github.com/WeirdBrains/bragi/actions/runs/46550653966) (desktop on macOS and Windows, and iOS) was started on this commit and had not finished when this was written.
+
+**Next:** merge to main (`--no-ff`) once Platforms is green, then cut v0.20.0 (release workflow, assets, TAUR, site).
+
 ## 2026-11-30 18:51 EST: serve sessions test matches local unlinked history
 
 `6873b24` on `feat/ymir-optional`. `GET /v1/sessions` on an unlinked device now returns 200 and an empty list (history is local until a later link), not 503 `not_paired`. The bragi-serve manage test was updated. clippy `-D warnings` and the full bragi-core suite passed; the workspace suite stopped on this test. The Flutter setup test has not run.
