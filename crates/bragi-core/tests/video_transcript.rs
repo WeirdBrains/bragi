@@ -42,8 +42,8 @@ async fn a_clip_the_model_cant_hear_goes_with_its_timed_transcript_between_the_f
 
     // The range 2 s to 6 s: the transcript's times are from the start of the clip, like the frames'.
     let prefs = VideoPrefs { range: Some((2_000, 6_000)), ..VideoPrefs::default() };
-    let plan = core.video_plan(None, WARM_MODEL).await.unwrap();
-    assert!(!plan.audio_ok, "the demo model doesn't hear");
+    // As for a model that doesn't hear (the demo's warm model takes audio).
+    let plan = bragi_core::VideoPlan { audio_ok: false, ..core.video_plan(None, WARM_MODEL).await.unwrap() };
     let source = Speaking(FakeSource::new(10_000, true));
     let mut a = core.attach_video_source("talk.mp4", &source, WARM_MODEL, &plan, &prefs, 0).unwrap();
     let (start, wav) = clip_sound_for_transcript(&a, &source, &prefs).unwrap().expect("its sound");
