@@ -28,7 +28,7 @@ cargo run -p bragi-desktop                       # `bragi` alone is the terminal
 <p>The first time you open Bragi, it says <em>Connect Bragi</em> and offers two ways to start. This page only appears
 when there is no Ymir link and no OpenAI connection.</p>
 <p><strong>Connect OpenAI:</strong> tap <strong>Connect OpenAI</strong>, enter your API key, and optionally a base URL
-(it defaults to <code>https://api.openai.com/v1</code>) and a model. Chat starts at once. You can add a Ymir link later
+(it defaults to <a href="https://api.openai.com/v1"><code>https://api.openai.com/v1</code></a>) and a model. Chat starts at once. You can add a Ymir link later
 in Settings. In the terminal app, press <code>o</code> on the setup screen (or add an endpoint in Settings with Ctrl-P).
 The key is stored the way Bragi already stores secrets, and is never shown again.</p>
 <p><strong>Link Ymir:</strong> tap <strong>Link Ymir</strong> and follow the steps below. You can add an OpenAI
