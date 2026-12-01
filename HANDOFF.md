@@ -2,6 +2,22 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 15:40 EST: record from the microphone (`feature/voice-mic`)
+
+Michael (12-01) "1-3 in order": the voice follow-ups. Sounds can now be recorded, not only attached, and then sent or turned into text with "To text".
+
+**What:**
+- [record.rs](crates/bragi-core/src/record.rs): `Take`, the shared recording (any input rate and channel count down to 16 kHz mono, a level for the meter, at most 10 minutes, `Recording m:ss`, a 16-bit WAV) and `file_name` (`recording-00m03s.wav`).
+- Desktop ([record.rs](crates/bragi-desktop/src/record.rs), the view and its voice part): a Record button by the message box records the default input through cpal (f32, i16 or u16); Stop shows the time so far and attaches the WAV. With `BRAGI_AUDIO=null` a tone stands in for the microphone, so tests and the scenario run without one; the scenario has a "microphone to text" step.
+- Flutter ([mic.dart](app/lib/src/mic.dart), controller, chat screen): a microphone button asks for permission, records a 16 kHz mono WAV with the `record` plugin and attaches it; the `Mic` is injected, so the tests use a fake. Android `RECORD_AUDIO`; iOS and macOS `NSMicrophoneUsageDescription`.
+- Docs: CHANGELOG (Unreleased) and roadmap B5 ([ROADMAP.md](ROADMAP.md) and the site regenerated).
+
+**Checks:** `cargo fmt --all --check`; clippy `-D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (clean); `cargo test --locked --workspace --no-fail-fast`: 52 suites, all passed (new: `record` unit tests in the core and the desktop). `flutter analyze`: no issues; `flutter test --dart-define=BRAGI_DEMO=true` against this branch's bridge: 27 passed (the voice test now refuses, records, stops and transcribes a fake take; the scenario test caught the Record button overflowing a phone's row beside Stop and Continue, so it hides there while not recording). The desktop scenario in a virtual X server passed, with the new "microphone to text" step (it accepts any take of 1 to 9 seconds, as a loaded machine stretches the wait). `gen_roadmap.py --check` and `check_links.py` pass.
+
+**Not run:** a live speech-to-text check: the pool has no model in the transcribe role (only a speaker), so no device was linked for it. Recording from a real microphone was not tried (no input device here). The terminal app has no recording (it has no audio input dependency); it can still `/transcribe` a file.
+
+**Next:** the next release.
+
 ## 2026-12-01 15:20 EST: a video's sound as a transcript between the frames (`feature/video-transcript`)
 
 Michael (11-27) worried that falling back to frames loses the sync with the sound; (12-01) "1-3 in order". The video design's V5: when a clip's sound doesn't go as audio (the model doesn't hear, or the request is too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed with timestamps when the clip is attached, and the model reads each line between the frames at the time it was said.

@@ -152,6 +152,8 @@ pub struct BragiView {
     /// What is being read aloud (`<message id>#speech`) or transcribed (`chip:<name>`,
     /// `file:<id>`) right now.
     voice_busy: Option<String>,
+    /// A microphone recording in progress (the Record button).
+    recorder: Option<crate::record::Recorder>,
     /// Deleting history (see `delete`): the delete waiting to be confirmed, the typed word Clear
     /// all history wants, the last delete while it can be undone, and the Settings view.
     confirm: Option<delete::Confirm>,
@@ -310,6 +312,7 @@ impl BragiView {
             video_tick: None,
             video_window_fullscreen: false,
             voice_busy: None,
+            recorder: None,
             attachments: Vec::new(),
             attach_input,
             attach_open: false,
@@ -2165,6 +2168,10 @@ impl BragiView {
             .items_center()
             .p(px(12.))
             .child(self.button("attach", "Attach", false).on_click(cx.listener(|v, _, _, cx| v.toggle_attach(cx))))
+            .child({
+                let label = self.recorder.as_ref().map_or_else(|| "Record".to_string(), |r| format!("Stop · {}", r.status().0));
+                self.button("record", label, self.recorder.is_some()).on_click(cx.listener(|v, _, _, cx| v.toggle_record(cx)))
+            })
             .child(
                 self.button("agent", if self.agent { "Agent: on" } else { "Agent: off" }, self.agent)
                     .on_click(cx.listener(|v, _, _, cx| v.toggle_agent(cx))),
@@ -2700,6 +2707,30 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
     this.update(cx, |v, cx| v.new_chat(cx)).map_err(|e| e.to_string())?;
     wait_for(&this, cx, "the clip to stop with the chat", |v| v.player.is_none() && v.deck.clip().is_none()).await?;
     step("audio stops with the chat");
+
+    // The microphone (the stand-in with BRAGI_AUDIO=null): Record, Stop, a sound in the message
+    // box, and To text.
+    this.update(cx, |v, cx| {
+        v.new_chat(cx);
+        v.toggle_record(cx)
+    })
+    .map_err(|e| e.to_string())?;
+    cx.background_executor().timer(Duration::from_millis(1200)).await;
+    shot(cx, "16g-recording").await;
+    this.update(cx, |v, cx| v.toggle_record(cx)).map_err(|e| e.to_string())?;
+    let name = this.read_with(cx, |v, _| v.attachments.first().map(|a| a.name.clone())).map_err(|e| e.to_string())?;
+    // At least a second; the screenshot can take a while on a loaded machine.
+    if !name.as_deref().is_some_and(|n| n.starts_with("recording-00m0") && !n.starts_with("recording-00m00s")) {
+        return Err(format!("the recording: {name:?}"));
+    }
+    this.update(cx, |v, cx| v.transcribe_chip(0, cx)).map_err(|e| e.to_string())?;
+    wait_for(&this, cx, "the recording's transcript", |v| v.voice_busy.is_none() && v.attachments.is_empty()).await?;
+    let draft = this.update(cx, |v, cx| v.prompt.read(cx).text().to_string()).map_err(|e| e.to_string())?;
+    if !draft.starts_with("This is the demo transcript of a ") {
+        return Err(format!("the recording's transcript: {draft:?}"));
+    }
+    this.update(cx, |v, cx| v.set_prompt("", cx)).map_err(|e| e.to_string())?;
+    step("microphone to text");
 
     // Voice: a sound in the message box to text (in its place), then the answer read aloud on the
     // same player.

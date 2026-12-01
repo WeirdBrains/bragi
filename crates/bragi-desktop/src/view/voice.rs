@@ -150,6 +150,62 @@ impl BragiView {
         .detach();
     }
 
+    /// Record from the microphone, or stop: the take becomes a sound in the message box, to send
+    /// as it is or turn into text with "To text". Nothing is recorded until this is pressed.
+    pub fn toggle_record(&mut self, cx: &mut Context<Self>) {
+        if let Some(r) = self.recorder.take() {
+            let take = r.stop();
+            if take.is_empty() {
+                self.notice = Some("Nothing was recorded.".into());
+                return cx.notify();
+            }
+            let name = bragi_core::record::file_name(take.duration_ms());
+            match Attachment::from_bytes(&name, &take.wav()) {
+                Ok(a) => {
+                    self.attachments.push(a);
+                    self.notice = Some(format!(
+                        "Recorded {}: send it as a sound, or To text puts it in the message box.",
+                        bragi_core::audio::clock(take.duration_ms())
+                    ));
+                }
+                Err(e) => self.notice = Some(e.message),
+            }
+            return cx.notify();
+        }
+        match crate::record::Recorder::start() {
+            Ok(r) => {
+                self.recorder = Some(r);
+                self.notice = None;
+                self.tick_record(cx);
+            }
+            Err(e) => self.notice = Some(e),
+        }
+        cx.notify();
+    }
+
+    /// Redraws the Record button's time while recording, and stops at the longest take.
+    fn tick_record(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this: WeakEntity<Self>, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(250)).await;
+                let go = this
+                    .update(cx, |v, cx| {
+                        let full = v.recorder.as_ref().is_some_and(|r| r.status().2);
+                        if full {
+                            v.toggle_record(cx);
+                        }
+                        cx.notify();
+                        v.recorder.is_some()
+                    })
+                    .unwrap_or(false);
+                if !go {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Whether a sound waiting in the message box can be transcribed (a sound, or a clip with one).
     pub(super) fn transcribable(a: &Attachment) -> bool {
         match &a.media {

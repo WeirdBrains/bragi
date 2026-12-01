@@ -13,6 +13,7 @@ import 'appearance.dart';
 import 'audio.dart';
 import 'code_api.dart';
 import 'code_controller.dart';
+import 'mic.dart';
 import 'video.dart';
 
 /// Puts [delta] at [offset] (characters, as the core counts them), replacing what follows.
@@ -650,6 +651,56 @@ class BragiController extends ChangeNotifier {
     } catch (_) {
       voice = null;
     }
+  }
+
+  /// The microphone for Record (a fake in tests).
+  Mic mic = PlatformMic();
+
+  /// Recording from the microphone now.
+  bool recording = false;
+  DateTime? _recordStart;
+
+  /// Seconds recorded so far, for the button.
+  int get recordedSeconds => _recordStart == null
+      ? 0
+      : DateTime.now().difference(_recordStart!).inSeconds;
+
+  /// Record, or stop: the take becomes a sound in the message box, to send as it is or turn into
+  /// text with To text. Nothing is recorded until this is pressed.
+  Future<void> toggleRecording() async {
+    if (recording) {
+      recording = false;
+      _recordStart = null;
+      notifyListeners();
+      try {
+        final wav = await mic.stop();
+        if (wav == null || wav.length <= 44) {
+          notice = 'Nothing was recorded.';
+        } else {
+          final ms = wavMs(wav);
+          attachFile(recordingName(ms), wav);
+          notice =
+              'Recorded ${ms ~/ 1000} s: send it as a sound, or To text puts it in the message box.';
+        }
+      } catch (e) {
+        notice = 'Recording failed: $e';
+      }
+      notifyListeners();
+      return;
+    }
+    try {
+      if (!await mic.hasPermission()) {
+        notice = 'Bragi may not use the microphone: allow it in the system settings.';
+        notifyListeners();
+        return;
+      }
+      await mic.start();
+      recording = true;
+      _recordStart = DateTime.now();
+    } catch (e) {
+      notice = 'The microphone could not start: $e';
+    }
+    notifyListeners();
   }
 
   /// Transcribes sound [index] waiting in the message box into the message box, in its place.

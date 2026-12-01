@@ -14,6 +14,7 @@
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Bragi records from the microphone only when you press Record, to send the sound or turn it into text.</string>
   <key>NSHumanReadableCopyright</key><string>Copyright Weird Brains LLC. BSD-3-Clause.</string>
 </dict>
 </plist>
