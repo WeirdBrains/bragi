@@ -8,6 +8,10 @@
 //! sampled, for the player, later turns and the fallback. When the message is sent the clip is
 //! read and goes as one `video_url` part ([`Core::whole_video`]); when it is gone, the request
 //! would be too large, or the server turns it down, the frames go instead and the user is told.
+//!
+//! Transcripts (V5): when the sound doesn't go as audio (the model doesn't hear, or the request is
+//! too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed
+//! with timestamps and its lines go between the frames ([`Core::add_clip_transcript`]).
 
 use std::path::{Path, PathBuf};
 
@@ -294,6 +298,99 @@ impl Core {
     }
 }
 
+/// Bytes of WAV one second of soundtrack takes: mono 16 kHz, 16-bit ([`FrameSource::audio`]).
+const WAV_BYTES_PER_SECOND: u64 = 32_000;
+
+/// The soundtrack of the clip in `a` (read from `source`) to transcribe, as WAV from the start of
+/// the range for at most what one transcription takes, with that start in milliseconds: `None` when
+/// the clip has no sound, the sound already goes as audio, the user turned sound off, or it has a
+/// transcript (V5).
+pub fn clip_sound_for_transcript(a: &Attachment, source: &dyn FrameSource, prefs: &VideoPrefs) -> Result<Option<(u64, Vec<u8>)>> {
+    let Some(Media::Video(v)) = &a.media else { return Ok(None) };
+    if prefs.audio == crate::video::AudioPref::Off || v.audio.is_some() || v.transcript.is_some() {
+        return Ok(None);
+    }
+    let probe = source.probe()?;
+    if !probe.has_audio {
+        return Ok(None);
+    }
+    let (start, end) = prefs.range.map_or((0, probe.duration_ms), |(s, e)| (s.min(probe.duration_ms), e.min(probe.duration_ms)));
+    let most = (crate::voice::MAX_TRANSCRIBE_BYTES as u64 - 1024) * 1000 / WAV_BYTES_PER_SECOND;
+    let len = end.saturating_sub(start).min(most);
+    if len == 0 {
+        return Ok(None);
+    }
+    let wav = source.audio(start, len)?;
+    Ok((!wav.is_empty()).then_some((start, wav)))
+}
+
+impl Core {
+    /// Transcribes `wav` (the clip's soundtrack from `start_ms`, from [`clip_sound_for_transcript`])
+    /// at `target` (the pool when `None`) and keeps it with the clip in `a`, so a model that can't
+    /// hear gets what was said as timed lines between the frames (V5). `Ok(false)` when nothing was
+    /// said.
+    pub async fn transcribe_clip_sound(&self, target: Option<&Target>, a: &mut Attachment, start_ms: u64, wav: Vec<u8>) -> Result<bool> {
+        let opts = crate::voice::TranscribeOptions { timestamps: true, ..Default::default() };
+        let t = self.transcribe(target, wav, "soundtrack.wav", &opts).await?;
+        let Some(Media::Video(v)) = &mut a.media else { return Ok(false) };
+        let said = crate::video::ClipTranscript {
+            model: t.model,
+            text: t.text,
+            segments: t
+                .segments
+                .into_iter()
+                .map(|s| crate::voice::Segment { start_ms: s.start_ms + start_ms, end_ms: s.end_ms + start_ms, text: s.text })
+                .collect(),
+        };
+        if said.is_empty() {
+            return Ok(false);
+        }
+        v.summary = v.summary.replace("sound not included", crate::video::SOUND_AS_TRANSCRIPT);
+        v.transcript = Some(said);
+        Ok(true)
+    }
+
+    /// `target` (the pool when `None`) has a model that transcribes, or the voice settings name one.
+    pub async fn can_transcribe_at(&self, target: Option<&Target>) -> bool {
+        match self.voice_view(target).await {
+            Ok(view) => view.can_transcribe() || self.voice_prefs().transcribe_options().model.is_some(),
+            Err(_) => false,
+        }
+    }
+
+    /// After attaching the clip at `path` into `a`: when its sound doesn't go as audio and `target`
+    /// has a model that transcribes, adds what was said ([`transcribe_clip_sound`](Self::transcribe_clip_sound)).
+    /// Best effort: the clip is kept either way, and the returned note says why there is no
+    /// transcript only when the user asked for one (`AudioPref::Transcript`).
+    pub async fn add_clip_transcript(&self, target: Option<&Target>, mut a: Attachment, path: &Path, prefs: &VideoPrefs) -> (Attachment, Option<String>) {
+        let asked = prefs.audio == crate::video::AudioPref::Transcript;
+        let wanted = prefs.audio != crate::video::AudioPref::Off && matches!(&a.media, Some(Media::Video(v)) if v.audio.is_none() && v.transcript.is_none());
+        if !wanted {
+            return (a, None);
+        }
+        if !self.can_transcribe_at(target).await {
+            return (a, asked.then(|| "No model here transcribes, so the clip's sound is not included".to_string()));
+        }
+        let me = self.clone();
+        let (path, prefs2, a2) = (path.to_path_buf(), prefs.clone(), a.clone());
+        let sound = tokio::task::spawn_blocking(move || -> Result<Option<(u64, Vec<u8>)>> {
+            let source = me.video_source(&path)?;
+            clip_sound_for_transcript(&a2, &source, &prefs2)
+        })
+        .await;
+        let (start, wav) = match sound {
+            Ok(Ok(Some(s))) => s,
+            Ok(Ok(None)) => return (a, None),
+            Ok(Err(e)) => return (a, asked.then(|| format!("The clip's sound couldn't be read: {}", e.message))),
+            Err(e) => return (a, asked.then(|| format!("The clip's sound couldn't be read: {e}"))),
+        };
+        match self.transcribe_clip_sound(target, &mut a, start, wav).await {
+            Ok(_) => (a, None),
+            Err(e) => (a, asked.then(|| format!("The clip's sound couldn't be transcribed: {}", e.message))),
+        }
+    }
+}
+
 /// The limits a clip is planned with and whether its sound may go as audio
 /// ([`Core::video_plan`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -447,7 +544,7 @@ mod tests {
     fn video() -> Attachment {
         Attachment::from_video(
             "c.mp4",
-            Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored: None, whole: None },
+            Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored: None, whole: None, transcript: None },
         )
     }
 

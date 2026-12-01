@@ -729,7 +729,54 @@ pub struct Sampled {
     /// frames go instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whole: Option<Whole>,
+    /// What was said in the soundtrack, for a model that can't hear it (V5): made by the pool's
+    /// or the endpoint's speech-to-text model when the sound doesn't go as audio, and sent as
+    /// timed lines between the frames (and beside a whole clip), so sight and speech line up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<ClipTranscript>,
 }
+
+/// A clip's soundtrack as text ([`Sampled::transcript`]). Segment times are from the start of the
+/// clip, like the frames' `at_ms`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ClipTranscript {
+    /// The model that transcribed it.
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub segments: Vec<crate::voice::Segment>,
+}
+
+impl ClipTranscript {
+    /// One `[00:03.2] said: text` line for a segment.
+    pub fn line(s: &crate::voice::Segment) -> String {
+        format!("{} said: {}", label(s.start_ms), s.text.trim())
+    }
+
+    /// The whole transcript as text for a model: timed lines, or the untimed text.
+    pub fn block(&self) -> String {
+        let segs: Vec<_> = self.segments.iter().filter(|s| !s.text.trim().is_empty()).collect();
+        if segs.is_empty() {
+            return format!("Said in the clip: {}", self.text.trim());
+        }
+        let mut out = String::from("Said in the clip:");
+        for s in segs {
+            out.push('\n');
+            out.push_str(&Self::line(s));
+        }
+        out
+    }
+
+    /// Nothing was said.
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty() && self.segments.iter().all(|s| s.text.trim().is_empty())
+    }
+}
+
+/// What a clip's leading line says once its sound goes as a transcript.
+pub const SOUND_AS_TRANSCRIPT: &str = "sound as a transcript";
 
 /// A clip's bytes stored with its message ([`VideoPrefs::store_clip`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -877,7 +924,7 @@ pub fn sample(
         clock(end - start),
         if n == 1 { "" } else { "s" }
     );
-    Ok(Sampled { summary, duration_ms: probe.duration_ms, frames, audio, clip: None, stored: None, whole: None })
+    Ok(Sampled { summary, duration_ms: probe.duration_ms, frames, audio, clip: None, stored: None, whole: None, transcript: None })
 }
 
 /// The range, budget and frame times [`sample`] works from.
@@ -1506,6 +1553,7 @@ mod tests {
             clip: Some(clip.clone()),
             stored: stored.clone(),
             whole: None,
+            transcript: None,
         };
         let back: Sampled = serde_json::from_str(&s.to_json()).unwrap();
         assert_eq!(back.stored, stored, "it syncs with the message");
@@ -2167,6 +2215,7 @@ mod tests {
             clip: None,
             stored: None,
             whole: None,
+            transcript: None,
         };
         assert_eq!(s.send_label(), "6 frames");
         assert_eq!(crate::video_play::bubble("c.mp4", &s), "video  c.mp4  0:42  6 frames  no sound sent");

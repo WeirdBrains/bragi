@@ -501,7 +501,7 @@ mod tests {
         let video = |stored| {
             crate::attach::Attachment::from_video(
                 "c.mp4",
-                Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored, whole: None },
+                Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored, whole: None, transcript: None },
             )
         };
         let mut m = ChatMessage::new(Role::User, "look", Mode::Chat);
@@ -511,7 +511,7 @@ mod tests {
 
         let cache = dir.path().join("clips");
         let played = playable_clip_in(
-            &Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored: st, whole: None },
+            &Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored: st, whole: None, transcript: None },
             &cache,
         )
         .unwrap();
@@ -571,6 +571,7 @@ mod tests {
             clip: Some(clip.clone()),
             stored: None,
             whole: None,
+            transcript: None,
         };
         let cache = dir.path().join("clips");
         assert!(clip_available(&s));
@@ -591,7 +592,7 @@ mod tests {
 
     #[test]
     fn fallback_when_the_clip_is_not_here_and_how_the_system_player_is_asked() {
-        let mut s = Sampled { summary: String::new(), duration_ms: 1_000, frames: Vec::new(), audio: None, clip: None, stored: None, whole: None };
+        let mut s = Sampled { summary: String::new(), duration_ms: 1_000, frames: Vec::new(), audio: None, clip: None, stored: None, whole: None, transcript: None };
         assert_eq!(playable_clip(&s), Err(Fallback::NotHere));
         let dir = tempfile::tempdir().unwrap();
         s.clip = Some(dir.path().join("gone.mp4"));

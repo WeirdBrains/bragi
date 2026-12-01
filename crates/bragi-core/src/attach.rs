@@ -58,17 +58,38 @@ impl Media {
     }
 
     /// The content parts the model gets. A video is its leading line, then a `[00:07.5]` label
-    /// and the image for each frame, then the soundtrack.
+    /// and the image for each frame (with what was said before it, when the sound went as a
+    /// transcript), then the soundtrack.
     fn parts(&self) -> Vec<ContentPart> {
         match self {
             Media::Image { mime, data } => vec![ContentPart::image(format!("data:{mime};base64,{data}"))],
             Media::Audio { format, data } => vec![ContentPart::audio(data.clone(), format.clone())],
             Media::Video(v) => {
-                let mut parts = Vec::with_capacity(2 * v.frames.len() + 2);
+                let mut parts = Vec::with_capacity(3 * v.frames.len() + 3);
                 parts.push(ContentPart::text(v.summary.clone()));
+                // A transcript's timed lines go between the frames, each before the first frame
+                // at or after the time it was said, so the model reads sight and speech in order.
+                let said = v.transcript.as_ref().filter(|t| !t.is_empty());
+                let segs: Vec<_> = said.map(|t| t.segments.iter().filter(|s| !s.text.trim().is_empty()).collect()).unwrap_or_default();
+                let mut next = 0;
+                let mut said_until = |at: Option<u64>, parts: &mut Vec<ContentPart>| {
+                    let start = next;
+                    while next < segs.len() && at.is_none_or(|t| segs[next].start_ms < t) {
+                        next += 1;
+                    }
+                    if next > start {
+                        let lines: Vec<String> = segs[start..next].iter().map(|s| crate::video::ClipTranscript::line(s)).collect();
+                        parts.push(ContentPart::text(lines.join("\n")));
+                    }
+                };
                 for f in &v.frames {
+                    said_until(Some(f.at_ms), &mut parts);
                     parts.push(ContentPart::text(crate::video::label(f.at_ms)));
                     parts.push(ContentPart::image(format!("data:{};base64,{}", f.mime, f.data)));
+                }
+                said_until(None, &mut parts);
+                if let Some(t) = said.filter(|_| segs.is_empty()) {
+                    parts.push(ContentPart::text(t.block()));
                 }
                 if let Some(wav) = &v.audio {
                     parts.push(ContentPart::audio(wav.clone(), "wav"));
@@ -274,6 +295,9 @@ pub fn content_whole(prompt: &str, attachments: &[Attachment], data_url: &str) -
                 sent = true;
                 parts.push(ContentPart::text(v.whole_summary(&a.name)));
                 parts.push(ContentPart::video(data_url));
+                if let Some(t) = v.transcript.as_ref().filter(|t| !t.is_empty()) {
+                    parts.push(ContentPart::text(t.block()));
+                }
             }
             Some(m) => parts.extend(m.parts()),
             None => {}
@@ -422,6 +446,56 @@ mod tests {
     }
 
     #[test]
+    fn a_transcript_goes_between_the_frames_or_after_them_untimed_and_beside_a_whole_clip() {
+        use crate::video::{ClipTranscript, Sampled, VideoFrame};
+        use crate::voice::Segment;
+        let frame = |at_ms| VideoFrame { at_ms, mime: "image/jpeg".into(), data: "AAAA".into() };
+        let seg = |start_ms, text: &str| Segment { start_ms, end_ms: start_ms + 500, text: text.into() };
+        let mut v = Sampled {
+            summary: "Video \"t.mp4\", 00:06, 3 frames sampled, sound as a transcript.".into(),
+            duration_ms: 6_000,
+            frames: vec![frame(0), frame(2_000), frame(4_000)],
+            audio: None,
+            clip: None,
+            stored: None,
+            whole: None,
+            transcript: Some(ClipTranscript {
+                model: "w".into(),
+                text: "hi there bye".into(),
+                segments: vec![seg(0, "hi"), seg(1_000, "there"), seg(2_000, " "), seg(5_000, "bye")],
+            }),
+        };
+        let texts = |v: &Sampled| -> Vec<String> {
+            Media::Video(v.clone()).parts().iter().map(|p| serde_json::to_value(p).unwrap()["text"].as_str().unwrap_or("<media>").to_string()).collect()
+        };
+        assert_eq!(
+            texts(&v),
+            [
+                v.summary.as_str(),
+                "[00:00.0]",
+                "<media>",
+                "[00:00.0] said: hi\n[00:01.0] said: there",
+                "[00:02.0]",
+                "<media>",
+                "[00:04.0]",
+                "<media>",
+                "[00:05.0] said: bye"
+            ]
+        );
+        // Untimed: the text after the frames. Nothing said: nothing added.
+        v.transcript.as_mut().unwrap().segments.clear();
+        assert_eq!(texts(&v).last().unwrap(), "Said in the clip: hi there bye");
+        v.transcript.as_mut().unwrap().text = "  ".into();
+        assert_eq!(texts(&v).len(), 7);
+        // Beside a whole clip, as one block.
+        v.transcript = Some(ClipTranscript { model: "w".into(), text: "hi".into(), segments: vec![seg(1_500, "hi")] });
+        v.whole = Some(crate::video::Whole { mime: "video/mp4".into(), bytes: 4, max_request_bytes: 1 << 20 });
+        let c = content_whole("what?", &[Attachment::from_video("t.mp4", v)], "data:video/mp4;base64,AQIDBA==");
+        let json = serde_json::to_string(&c).unwrap();
+        assert!(json.contains("Said in the clip:\\n[00:01.5] said: hi"), "{json}");
+    }
+
+    #[test]
     fn a_whole_clip_goes_as_one_video_part_beside_the_other_attachments() {
         let frames = vec![crate::video::VideoFrame { at_ms: 0, mime: "image/jpeg".into(), data: "AAAA".into() }; 3];
         let v = crate::video::Sampled {
@@ -432,6 +506,7 @@ mod tests {
             clip: None,
             stored: None,
             whole: Some(crate::video::Whole { mime: "video/mp4".into(), bytes: 4, max_request_bytes: 1 << 20 }),
+            transcript: None,
         };
         let clip = Attachment::from_video("c.mp4", v);
         let notes = Attachment::from_bytes("notes.md", b"# hi\n").unwrap();

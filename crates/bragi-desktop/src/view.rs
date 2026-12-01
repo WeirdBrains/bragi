@@ -943,11 +943,14 @@ impl BragiView {
             let prefs = core.video_prefs();
             let core2 = core.clone();
             let model2 = model.clone();
-            let a = tokio::task::spawn_blocking(move || core2.attach_video_file(&path, &model2, &plan, &prefs, reserved))
+            let (path2, prefs2) = (path.clone(), prefs.clone());
+            let a = tokio::task::spawn_blocking(move || core2.attach_video_file(&path2, &model2, &plan, &prefs2, reserved))
                 .await
                 .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, e.to_string()))??;
+            // A model that can't hear gets what was said, between the frames.
+            let (a, note) = core.add_clip_transcript(target.as_ref(), a, &path, &prefs).await;
             let view = core.video_limits_view(target.as_ref(), &model).await.ok();
-            Ok::<_, bragi_core::CoreError>((a, view))
+            Ok::<_, bragi_core::CoreError>((a, view, note))
         });
         self.video_busy = true;
         self.notice = Some("Reading frames…".into());
@@ -957,11 +960,11 @@ impl BragiView {
             let _ = this.update(cx, |v, cx| {
                 v.video_busy = false;
                 match r {
-                    Ok((a, view)) => {
+                    Ok((a, view, note)) => {
                         v.attachments.push(a);
                         v.attach_input.update(cx, |i, cx| i.set_text("", cx));
                         v.attach_open = false;
-                        v.notice = None;
+                        v.notice = note;
                         if view.is_some() {
                             v.video_limits = view;
                         }

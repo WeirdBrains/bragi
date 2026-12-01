@@ -109,9 +109,13 @@ pub async fn attach(
     let reserved = video::history_tokens(history.iter().copied());
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "clip".into());
     let (c, open, model, p, pr) = (core.clone(), open.clone(), model.to_string(), path.clone(), prefs.clone());
-    let mut a = tokio::task::spawn_blocking(move || {
+    let hears = core.can_transcribe_at(target).await;
+    let (mut a, sound) = tokio::task::spawn_blocking(move || {
         let source = open(&p)?;
-        c.attach_video_source(&name, source.as_ref(), &model, &plan, &pr, reserved)
+        let a = c.attach_video_source(&name, source.as_ref(), &model, &plan, &pr, reserved)?;
+        // Its sound as a transcript when it doesn't go as audio (V5).
+        let sound = if hears { bragi_core::clip_sound_for_transcript(&a, source.as_ref(), &pr).ok().flatten() } else { None };
+        Ok::<_, CoreError>((a, sound))
     })
     .await
     .map_err(|e| CoreError::new(ErrorKind::Other, format!("reading the clip stopped: {e}")))??;
@@ -120,6 +124,9 @@ pub async fn attach(
     }
     // Native video (V4): the clip goes whole when the model reads video and it fits.
     core.decide_video_whole(&mut a, &plan, &prefs, &path);
+    if let Some((start, wav)) = sound {
+        let _ = core.transcribe_clip_sound(target, &mut a, start, wav).await;
+    }
     Ok(a)
 }
 
