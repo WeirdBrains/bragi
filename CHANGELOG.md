@@ -6,10 +6,11 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-01
+
 ### Added
 
 - A Ymir / Weirdnet link is optional. The first-run page offers Connect OpenAI (API key, optional base URL, model) as well as Link Ymir, and is shown only when there is no link and no OpenAI connection. Chat, history and the target picker work with only an OpenAI-compatible endpoint; history stays on the device until it is later linked.
-
 - Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
   - Desktop: "Read aloud" under each answer plays on the chat's own player (one clip at a time, Pause to stop); "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box to edit and send.
   - Phone and Flutter app: a Read aloud button beside Copy plays the answer on the chat's clip player; "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box. The bridge has `voice_view`, `transcribe_attachment`, `transcribe_chat_file`, `speak_message` and `speak_text`.
