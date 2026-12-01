@@ -168,8 +168,9 @@ void main() {
 
     /// Lets a core call and the redraw finish.
     Future<void> settle() async {
-      // Each core call resolves on a real event-loop turn, and a screen refresh makes several in a row.
-      for (var i = 0; i < 12; i++) {
+      // Each core call resolves on a real event-loop turn, and a screen refresh makes several in a row
+      // (30 turns: on a loaded machine 12 were not always enough).
+      for (var i = 0; i < 30; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 40)),
         );
@@ -222,6 +223,13 @@ void main() {
     await tap('ep-alongside');
     await tap('ep-save');
     await settle();
+    // On a busy machine the save and the list refresh can take longer than settle().
+    await until(
+      'the saved endpoint in the list',
+      () =>
+          c.endpoints.length == 1 &&
+          find.textContaining('key set').evaluate().isNotEmpty,
+    );
     expect(c.endpoints, hasLength(1));
     expect(c.endpoints.single.hasKey, isTrue);
     expect(c.endpoints.single.mode, 'alongside');
@@ -253,13 +261,17 @@ void main() {
     await type('ep-key', secretKey);
     await tap('ep-save');
     await settle();
+    await until('the second endpoint', () => c.endpoints.length == 2);
+    await settle();
     expect(c.endpoints.map((e) => e.name), ['Mock A', 'Mock B']);
     final b = c.endpoints[1];
     expect(find.textContaining('fallback #1'), findsOneWidget);
     await tap('endpoint-up-${b.id}');
     await settle();
+    await until('the new order', () => c.endpoints.first.name == 'Mock B');
     expect(c.endpoints.map((e) => e.name), ['Mock B', 'Mock A']);
     await tester.runAsync(c.reloadSettings);
+    await settle();
     expect(c.endpoints.map((e) => e.name), [
       'Mock B',
       'Mock A',
@@ -296,6 +308,11 @@ void main() {
     await type('ep-name', 'Mock Alpha');
     await tap('ep-enabled');
     await tap('ep-save');
+    await settle();
+    await until(
+      'the edit',
+      () => c.endpoints.any((e) => e.id == a.id && e.name == 'Mock Alpha'),
+    );
     await settle();
     expect(c.endpoints.firstWhere((e) => e.id == a.id).name, 'Mock Alpha');
     expect(c.endpoints.firstWhere((e) => e.id == a.id).enabled, isFalse);
@@ -385,6 +402,10 @@ void main() {
     await tap('rebind-0'); // Move to Weirdnet pool
     await tap('ep-delete-confirm');
     await settle();
+    await until(
+      'the delete',
+      () => c.endpoints.length == 1 && shown('endpoint-deleted'),
+    );
     expect(c.endpoints.map((e) => e.name), ['Mock B']);
     expect(shown('endpoint-deleted'), isTrue);
     expect(

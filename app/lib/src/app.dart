@@ -19,7 +19,9 @@ class _BragiAppState extends State<BragiApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.controller.appearance.systemDark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    widget.controller.appearance.systemDark =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
   }
 
   @override
@@ -31,7 +33,9 @@ class _BragiAppState extends State<BragiApp> with WidgetsBindingObserver {
   // Mobile lifecycle: the node pauses in the background and resumes in the foreground.
   @override
   void didChangePlatformBrightness() {
-    widget.controller.appearance.platformBrightness(View.of(context).platformDispatcher.platformBrightness == Brightness.dark);
+    widget.controller.appearance.platformBrightness(
+      View.of(context).platformDispatcher.platformBrightness == Brightness.dark,
+    );
   }
 
   @override
@@ -51,7 +55,9 @@ class _BragiAppState extends State<BragiApp> with WidgetsBindingObserver {
         theme: bragiTheme(),
         home: ListenableBuilder(
           listenable: widget.controller,
-          builder: (_, _) => widget.controller.linked ? ChatScreen(controller: widget.controller) : PairingScreen(controller: widget.controller),
+          builder: (_, _) => widget.controller.readyToChat
+              ? ChatScreen(controller: widget.controller)
+              : PairingScreen(controller: widget.controller),
         ),
       ),
     );

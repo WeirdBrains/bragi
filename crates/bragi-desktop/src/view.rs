@@ -1348,6 +1348,16 @@ impl BragiView {
         grid
     }
 
+    /// Chat is shown when this device is linked, or when an OpenAI endpoint (or on-device model)
+    /// can answer and a link is not in progress. The setup page is only for a new device with neither.
+    fn shows_chat(&self) -> bool {
+        match &self.state.pair {
+            PairState::Linked { .. } => true,
+            PairState::Offering { .. } | PairState::Confirm { .. } | PairState::Waiting { .. } => false,
+            PairState::Unpaired | PairState::Failed { .. } => self.core.can_chat_without_link(),
+        }
+    }
+
     fn pairing(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let card = div().flex().flex_col().items_center().gap(px(14.)).p(px(28.)).w(px(520.)).rounded(px(14.)).bg(rgb(t.surface));
@@ -1355,13 +1365,14 @@ impl BragiView {
         let note = |s: String| div().text_size(px(13.)).text_color(rgb(t.text_secondary)).text_center().child(s);
         let card = match &self.state.pair {
             PairState::Unpaired | PairState::Failed { .. } => {
-                let mut c = card
-                    .child(title("Link Bragi to your Weirdnet"))
-                    .child(note("Show a code here, then open it on a device that is already linked: Morph, Ymir or another Bragi.".into()));
+                let mut c = card.child(title("Connect Bragi")).child(note(
+                    "Chat through an OpenAI-compatible API, or link to your Ymir / Weirdnet cloud. You can add the other later in Settings.".into(),
+                ));
                 if let PairState::Failed { message } = &self.state.pair {
                     c = c.child(div().text_size(px(13.)).text_color(rgb(t.error)).child(message.clone()));
                 }
-                c.child(self.button("show-code", "Show a link code", true).on_click(cx.listener(|v, _, _, cx| v.show_code(cx))))
+                c.child(self.button("connect-openai", "Connect OpenAI", true).on_click(cx.listener(|v, _, _, cx| v.openai_form(cx))))
+                    .child(self.button("show-code", "Link Ymir", false).on_click(cx.listener(|v, _, _, cx| v.show_code(cx))))
             }
             PairState::Offering { link, .. } => card
                 .child(title("Open this code on your other device"))
@@ -2359,8 +2370,7 @@ impl Render for BragiView {
         if std::mem::take(&mut self.recheck) {
             self.stick = self.at_bottom();
         }
-        let linked = matches!(self.state.pair, PairState::Linked { .. });
-        let main = if linked {
+        let main = if self.shows_chat() {
             div()
                 .flex()
                 .flex_row()

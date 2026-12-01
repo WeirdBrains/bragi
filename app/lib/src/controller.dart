@@ -132,6 +132,17 @@ class BragiController extends ChangeNotifier {
   String? get nodeSearchLine => state?.nodeSearchLine;
   String get nodeSearch => state?.nodeSearch ?? 'idle';
   bool get linked => pairState == 'linked';
+  bool get hasOpenAI => endpoints.any((e) => e.enabled);
+  bool get midPairing =>
+      pairState == 'offering' ||
+      pairState == 'confirm' ||
+      pairState == 'waiting';
+
+  /// Chat is shown when this device is linked, or when an OpenAI endpoint (or
+  /// an on-device model) can answer and a link is not in progress. The setup
+  /// page is only for a new device with neither.
+  bool get readyToChat =>
+      linked || ((hasOpenAI || api.onDeviceStatus().ready) && !midPairing);
   bool get streaming => requestId != null;
   bool get canContinue => !streaming && (current?.continuable ?? false);
   List<ModelView> get models => state?.models ?? const [];

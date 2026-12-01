@@ -10,6 +10,7 @@ const _html = r'''
 <li><a href="${started}">Getting started</a>
   <ul>
   <li><a href="${started}#install">Install Bragi</a></li>
+  <li><a href="${started}#setup">Connect OpenAI or link Ymir</a></li>
   <li><a href="${started}#link">Link Bragi to your Weirdnet</a></li>
   <li><a href="${started}#chat">Chat</a></li>
   </ul></li>
