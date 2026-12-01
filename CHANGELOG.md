@@ -9,6 +9,7 @@ All notable changes to Bragi are listed here. The format follows
 ### Added
 
 - A video's sound as a transcript (V5): when a clip's sound can't go as audio (the model doesn't hear, or the request is too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed with timestamps when the clip is attached. The model gets each `[00:03.2] said: …` line between the frames at the time it was said (or after a whole clip), so sight and speech line up, and the clip's line says `sound as a transcript`. The transcript is kept and synced with the message. In the desktop app, the terminal app, the Flutter app on a computer, MCP and `bragi serve`; with `video.audio = transcript` the desktop says why when there is none. Phones send no soundtrack, so they get none.
+- Record from the microphone. Desktop: a Record button by the message box (Stop shows the time so far, up to 10 minutes) records the default input as a 16 kHz mono WAV and attaches it as `recording-00m03s.wav`; "To text" on it gives the transcript. Flutter app (phone and computer): a microphone button asks for permission, records a 16 kHz mono WAV and attaches it the same way. `bragi-core::record` holds the shared take (resampling, level, WAV). Android asks for `RECORD_AUDIO`; iOS and macOS say why in `NSMicrophoneUsageDescription`. The terminal app has no recording yet.
 
 ## [0.20.0] - 2026-12-01
 
