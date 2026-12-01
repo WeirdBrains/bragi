@@ -29,11 +29,7 @@ impl FrameSource for Speaking {
 
 fn texts(a: &bragi_core::Attachment) -> Vec<String> {
     let json = serde_json::to_value(bragi_core::attach::content("", std::slice::from_ref(a))).unwrap();
-    json.as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p.get("text").and_then(|t| t.as_str()).map_or_else(|| "<image>".to_string(), str::to_string))
-        .collect()
+    json.as_array().unwrap().iter().map(|p| p.get("text").and_then(|t| t.as_str()).map_or_else(|| "<image>".to_string(), str::to_string)).collect()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

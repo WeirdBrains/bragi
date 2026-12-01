@@ -362,9 +362,16 @@ impl Core {
     /// has a model that transcribes, adds what was said ([`transcribe_clip_sound`](Self::transcribe_clip_sound)).
     /// Best effort: the clip is kept either way, and the returned note says why there is no
     /// transcript only when the user asked for one (`AudioPref::Transcript`).
-    pub async fn add_clip_transcript(&self, target: Option<&Target>, mut a: Attachment, path: &Path, prefs: &VideoPrefs) -> (Attachment, Option<String>) {
+    pub async fn add_clip_transcript(
+        &self,
+        target: Option<&Target>,
+        mut a: Attachment,
+        path: &Path,
+        prefs: &VideoPrefs,
+    ) -> (Attachment, Option<String>) {
         let asked = prefs.audio == crate::video::AudioPref::Transcript;
-        let wanted = prefs.audio != crate::video::AudioPref::Off && matches!(&a.media, Some(Media::Video(v)) if v.audio.is_none() && v.transcript.is_none());
+        let wanted =
+            prefs.audio != crate::video::AudioPref::Off && matches!(&a.media, Some(Media::Video(v)) if v.audio.is_none() && v.transcript.is_none());
         if !wanted {
             return (a, None);
         }
@@ -544,7 +551,16 @@ mod tests {
     fn video() -> Attachment {
         Attachment::from_video(
             "c.mp4",
-            Sampled { summary: String::new(), duration_ms: 1, frames: Vec::new(), audio: None, clip: None, stored: None, whole: None, transcript: None },
+            Sampled {
+                summary: String::new(),
+                duration_ms: 1,
+                frames: Vec::new(),
+                audio: None,
+                clip: None,
+                stored: None,
+                whole: None,
+                transcript: None,
+            },
         )
     }
 

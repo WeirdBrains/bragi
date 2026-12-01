@@ -198,9 +198,10 @@ pub async fn attach_video_file(
             let plan = c.video_plan(target.as_ref(), &model).await?;
             let c2 = c.clone();
             let path2 = path.clone();
-            let a = tokio::task::spawn_blocking(move || c2.attach_video_file(Path::new(&path2), &model, &plan, &c2.video_prefs(), reserved(&history)))
-                .await
-                .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, format!("reading the clip stopped: {e}")))??;
+            let a =
+                tokio::task::spawn_blocking(move || c2.attach_video_file(Path::new(&path2), &model, &plan, &c2.video_prefs(), reserved(&history)))
+                    .await
+                    .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, format!("reading the clip stopped: {e}")))??;
             // A model that can't hear gets what was said, between the frames (the clip's line says so).
             Ok::<_, bragi_core::CoreError>(c.add_clip_transcript(target.as_ref(), a, Path::new(&path), &c.video_prefs()).await.0)
         })

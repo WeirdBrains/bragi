@@ -466,7 +466,11 @@ mod tests {
             }),
         };
         let texts = |v: &Sampled| -> Vec<String> {
-            Media::Video(v.clone()).parts().iter().map(|p| serde_json::to_value(p).unwrap()["text"].as_str().unwrap_or("<media>").to_string()).collect()
+            Media::Video(v.clone())
+                .parts()
+                .iter()
+                .map(|p| serde_json::to_value(p).unwrap()["text"].as_str().unwrap_or("<media>").to_string())
+                .collect()
         };
         assert_eq!(
             texts(&v),
