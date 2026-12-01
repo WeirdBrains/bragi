@@ -261,11 +261,14 @@ void main() {
     await type('ep-key', secretKey);
     await tap('ep-save');
     await settle();
+    await until('the second endpoint', () => c.endpoints.length == 2);
+    await settle();
     expect(c.endpoints.map((e) => e.name), ['Mock A', 'Mock B']);
     final b = c.endpoints[1];
     expect(find.textContaining('fallback #1'), findsOneWidget);
     await tap('endpoint-up-${b.id}');
     await settle();
+    await until('the new order', () => c.endpoints.first.name == 'Mock B');
     expect(c.endpoints.map((e) => e.name), ['Mock B', 'Mock A']);
     await tester.runAsync(c.reloadSettings);
     await settle();
@@ -305,6 +308,11 @@ void main() {
     await type('ep-name', 'Mock Alpha');
     await tap('ep-enabled');
     await tap('ep-save');
+    await settle();
+    await until(
+      'the edit',
+      () => c.endpoints.any((e) => e.id == a.id && e.name == 'Mock Alpha'),
+    );
     await settle();
     expect(c.endpoints.firstWhere((e) => e.id == a.id).name, 'Mock Alpha');
     expect(c.endpoints.firstWhere((e) => e.id == a.id).enabled, isFalse);
@@ -394,6 +402,10 @@ void main() {
     await tap('rebind-0'); // Move to Weirdnet pool
     await tap('ep-delete-confirm');
     await settle();
+    await until(
+      'the delete',
+      () => c.endpoints.length == 1 && shown('endpoint-deleted'),
+    );
     expect(c.endpoints.map((e) => e.name), ['Mock B']);
     expect(shown('endpoint-deleted'), isTrue);
     expect(
