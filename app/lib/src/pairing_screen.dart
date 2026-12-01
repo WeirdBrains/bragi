@@ -181,11 +181,12 @@ class _QrPainter extends CustomPainter {
     final paint = Paint()..color = Colors.black;
     for (var y = 0; y < image.moduleCount; y++) {
       for (var x = 0; x < image.moduleCount; x++) {
-        if (image.isDark(y, x))
+        if (image.isDark(y, x)) {
           canvas.drawRect(
             Rect.fromLTWH(x * cell, y * cell, cell + 0.5, cell + 0.5),
             paint,
           );
+        }
       }
     }
   }
