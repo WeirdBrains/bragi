@@ -10,7 +10,7 @@ Michael (12-01): "You can use the team signed in on my mac for testflight. Gener
 - **Gradle.** `app/android/app/build.gradle.kts` reads `key.properties` or the `BRAGI_ANDROID_*` environment variables (before: `key.properties` only; `dist-android.sh` wrote that file). Debug signing is still the fallback. `.gitignore` already covered `key.properties`, `*.jks` and `*.keystore`.
 - **TestFlight.** `scripts/testflight-ios.sh archive|upload` archives and signs the iOS app with the Apple team named by `BRAGI_APPLE_TEAM_ID` and, for `upload`, sends it to App Store Connect with Xcode's signed-in account (no API key). It has not been run: it would register the App ID and create a distribution certificate in the team, and the app record has to exist first.
 - Docs: [docs/RELEASES.md](docs/RELEASES.md) "Android signing" (key, CI, backup, rotation, Play App Signing) and "TestFlight"; CHANGELOG Unreleased.
-- Checks: ANDROIDCHECKS
+- Checks: `flutter build apk --release --target-platform android-arm64` with only the environment variables set produced an apk whose `apksigner verify --print-certs` shows the SHA-256 above (and the debug certificate when they are unset); `bash -n` on the new script; `check_links.py` and `gen_roadmap.py --check` passed. The iOS script was not run, and the Rust, Flutter and CI-wide suites were not re-run: no Rust or Dart code changed.
 
 **Left for Michael:** create the app record `org.weirdbrains.bragi` in App Store Connect on the paid team, then run the script on the Mac; enrol the Android app in Play App Signing and upload the first `aab` to internal testing; decide the export-compliance answer (`ITSAppUsesNonExemptEncryption`); keep a second private copy of the Android keystore and password.
 
