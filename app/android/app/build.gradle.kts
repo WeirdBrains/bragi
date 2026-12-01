@@ -6,12 +6,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing comes from android/key.properties (storeFile, storePassword, keyAlias,
-// keyPassword), kept out of git. Without it a release build is signed with the debug key and is
-// only good for local testing; a store or F-Droid upload must be built with a real key.
+// Release signing, in this order: android/key.properties (storeFile, storePassword, keyAlias,
+// keyPassword), or the BRAGI_ANDROID_KEYSTORE, BRAGI_ANDROID_KEYSTORE_PASSWORD, BRAGI_ANDROID_KEY_ALIAS
+// and BRAGI_ANDROID_KEY_PASSWORD environment variables. Neither is ever in git. With neither, a release
+// build is signed with the debug key and is only good for local testing; a store or F-Droid upload
+// must be built with a real key (docs/RELEASES.md, "Android signing").
 val keyProps = Properties().apply {
     val f = rootProject.file("key.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
+    if (f.exists()) {
+        f.inputStream().use { load(it) }
+    } else if (System.getenv("BRAGI_ANDROID_KEYSTORE") != null) {
+        setProperty("storeFile", System.getenv("BRAGI_ANDROID_KEYSTORE"))
+        setProperty("storePassword", System.getenv("BRAGI_ANDROID_KEYSTORE_PASSWORD") ?: "")
+        setProperty("keyAlias", System.getenv("BRAGI_ANDROID_KEY_ALIAS") ?: "upload")
+        setProperty("keyPassword", System.getenv("BRAGI_ANDROID_KEY_PASSWORD") ?: "")
+    }
 }
 
 android {
