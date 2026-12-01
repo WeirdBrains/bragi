@@ -2,6 +2,20 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 13:10 EST: Android release key and TestFlight script (`feat/android-signing`)
+
+Michael (12-01): "You can use the team signed in on my mac for testflight. Generate some keys for the Android side".
+
+- **Android upload key.** A new PKCS12 keystore (RSA 4096, alias `upload`, valid 10000 days) was made on the dev box and kept outside the repository, with a copy in the agent's private store. Certificate SHA-256 `FC:B7:61:A6:45:5F:3A:33:9A:4F:9A:69:8C:00:49:A0:63:26:55:E1:AD:10:B3:09:96:FF:D5:E8:D1:F3:1F:CC`, SHA-1 `5B:78:82:8D:B5:92:54:7A:62:95:3A:1D:8B:D0:E4:09:EB:AC:01:BF`. The four repository secrets the release workflow already reads (`BRAGI_ANDROID_KEYSTORE_BASE64`, `BRAGI_ANDROID_KEYSTORE_PASSWORD`, `BRAGI_ANDROID_KEY_ALIAS`, `BRAGI_ANDROID_KEY_PASSWORD`) are now set, so the next tagged release signs its apks and builds the `aab` with it. Nothing secret is in git or in these docs.
+- **Gradle.** `app/android/app/build.gradle.kts` reads `key.properties` or the `BRAGI_ANDROID_*` environment variables (before: `key.properties` only; `dist-android.sh` wrote that file). Debug signing is still the fallback. `.gitignore` already covered `key.properties`, `*.jks` and `*.keystore`.
+- **TestFlight.** `scripts/testflight-ios.sh archive|upload` archives and signs the iOS app with the Apple team named by `BRAGI_APPLE_TEAM_ID` and, for `upload`, sends it to App Store Connect with Xcode's signed-in account (no API key). It has not been run: it would register the App ID and create a distribution certificate in the team, and the app record has to exist first.
+- Docs: [docs/RELEASES.md](docs/RELEASES.md) "Android signing" (key, CI, backup, rotation, Play App Signing) and "TestFlight"; CHANGELOG Unreleased.
+- Checks: `flutter build apk --release --target-platform android-arm64` with only the environment variables set produced an apk whose `apksigner verify --print-certs` shows the SHA-256 above (and the debug certificate when they are unset); `bash -n` on the new script; `check_links.py` and `gen_roadmap.py --check` passed. The iOS script was not run, and the Rust, Flutter and CI-wide suites were not re-run: no Rust or Dart code changed.
+
+**Left for Michael:** create the app record `org.weirdbrains.bragi` in App Store Connect on the paid team, then run the script on the Mac; enrol the Android app in Play App Signing and upload the first `aab` to internal testing; decide the export-compliance answer (`ITSAppUsesNonExemptEncryption`); keep a second private copy of the Android keystore and password.
+
+**Next:** release v0.20.0 once Michael agrees (it will be the first release signed with the new key).
+
 ## 2026-12-01 12:25 EST: optional Ymir link merged (`feat/ymir-optional`)
 
 Michael (12-01): "Go ahead and finish the ymir-optional and merge it first". A Ymir / Weirdnet link is optional: the first-run page in every shell offers Connect OpenAI (API key, optional base URL, model) and Link Ymir, chat, history and the target picker work with only an OpenAI-compatible endpoint, and unlinked history stays on the device until it is linked (see the 2026-11-30 entries below). Finished here:

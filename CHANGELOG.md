@@ -20,6 +20,8 @@ All notable changes to Bragi are listed here. The format follows
 
 ### Changed
 
+- Android release signing: `app/android/app/build.gradle.kts` also reads the `BRAGI_ANDROID_KEYSTORE`, `BRAGI_ANDROID_KEYSTORE_PASSWORD`, `BRAGI_ANDROID_KEY_ALIAS` and `BRAGI_ANDROID_KEY_PASSWORD` environment variables when there is no `key.properties`. A release upload key now exists and its secrets are set, so the next release's apks and `aab` are signed with it; docs/RELEASES.md covers backup, rotation and Play App Signing.
+- `scripts/testflight-ios.sh` archives the iOS app, and uploads it to TestFlight, from a Mac signed in to the owning Apple Developer team (by hand; docs/RELEASES.md).
 - weirdnet-openai 0.2.5 as a bragi-core test-only dependency, so the voice tests run Bragi against the real Ymir bridge.
 
 ## [0.19.1] - 2026-11-29
