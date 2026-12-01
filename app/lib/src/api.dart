@@ -5,8 +5,10 @@ import 'dart:typed_data';
 import 'rust/api/bragi.dart' as rust;
 import 'rust/api/on_device.dart' as rod;
 import 'rust/api/video.dart' as rv;
+import 'rust/api/voice.dart' as rvo;
 
 export 'rust/api/on_device.dart' show OnDeviceModelView, OnDeviceView;
+export 'rust/api/voice.dart' show SpeechOut, TranscriptOut, VoiceSummaryView;
 
 export 'rust/api/video.dart'
     show
@@ -139,6 +141,17 @@ abstract class BragiApi {
     String limits,
     rust.TargetView? target,
   );
+  // Voice: the speech models there, sounds to text for the message box, answers read aloud.
+  Future<rvo.VoiceSummaryView> voiceView(rust.TargetView? target);
+  Future<rvo.TranscriptOut> transcribeAttachment(
+    rust.AttachmentView attachment,
+    rust.TargetView? target,
+  );
+  Future<rvo.TranscriptOut> transcribeChatFile(
+    String conversation,
+    String file,
+  );
+  Future<rvo.SpeechOut> speakMessage(String conversation, String message);
   bool approve(String requestId, int ask, String choice);
   Future<rust.ChatStarted> continueAnswer(String conversation, String? model);
   Stream<rust.ChatEventView> followChat(String requestId);
@@ -406,6 +419,22 @@ class RustBragiApi implements BragiApi {
   rv.VideoInfoView videoInfo(String name, String json) =>
       rv.videoInfo(name: name, json: json);
   @override
+  Future<rvo.VoiceSummaryView> voiceView(rust.TargetView? target) =>
+      rvo.voiceView(target: target);
+  @override
+  Future<rvo.TranscriptOut> transcribeAttachment(
+    rust.AttachmentView attachment,
+    rust.TargetView? target,
+  ) => rvo.transcribeAttachment(attachment: attachment, target: target);
+  @override
+  Future<rvo.TranscriptOut> transcribeChatFile(
+    String conversation,
+    String file,
+  ) => rvo.transcribeChatFile(conversation: conversation, file: file);
+  @override
+  Future<rvo.SpeechOut> speakMessage(String conversation, String message) =>
+      rvo.speakMessage(conversation: conversation, message: message);
+  @override
   rv.VideoInfoView? videoAttachment(String conversation, String file) =>
       rv.videoAttachment(conversation: conversation, file: file);
   @override
@@ -582,11 +611,13 @@ class RustBragiApi implements BragiApi {
   @override
   rod.OnDeviceView onDeviceStatus() => rod.onDeviceStatus();
   @override
-  rod.OnDeviceView setOnDevice(bool enabled) => rod.setOnDevice(enabled: enabled);
+  rod.OnDeviceView setOnDevice(bool enabled) =>
+      rod.setOnDevice(enabled: enabled);
   @override
   List<rod.OnDeviceModelView> onDeviceModels() => rod.onDeviceModels();
   @override
-  rod.OnDeviceView chooseOnDeviceModel(String id) => rod.chooseOnDeviceModel(id: id);
+  rod.OnDeviceView chooseOnDeviceModel(String id) =>
+      rod.chooseOnDeviceModel(id: id);
   @override
   List<String> onDeviceConsent(String id) => rod.onDeviceConsent(id: id);
   @override
@@ -595,7 +626,8 @@ class RustBragiApi implements BragiApi {
   @override
   bool cancelOnDeviceDownload() => rod.cancelOnDeviceDownload();
   @override
-  rod.OnDeviceView removeOnDeviceModel(String id) => rod.removeOnDeviceModel(id: id);
+  rod.OnDeviceView removeOnDeviceModel(String id) =>
+      rod.removeOnDeviceModel(id: id);
   @override
   Future<List<rust.TargetView>> targets() => rust.targets();
   @override

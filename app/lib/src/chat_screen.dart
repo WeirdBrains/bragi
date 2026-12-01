@@ -46,6 +46,19 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     widget.controller.code.addListener(_codeChanged);
+    widget.controller.addListener(_takeDraft);
+  }
+
+  /// A transcript for the message box (To text): after what is typed there already.
+  void _takeDraft() {
+    final d = widget.controller.takeDraft();
+    if (d == null || !mounted) return;
+    final before = _prompt.text.trimRight();
+    final text = before.isEmpty ? d : '$before $d';
+    _prompt.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   void _codeChanged() {
@@ -90,6 +103,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     widget.controller.code.removeListener(_codeChanged);
+    widget.controller.removeListener(_takeDraft);
     _prompt.dispose();
     _link.dispose();
     _scroll.dispose();
@@ -434,6 +448,23 @@ class _ChatScreenState extends State<ChatScreen> {
                                     }, size: 16),
                               onDeleted: () => c.detach(i),
                             ),
+                          for (final (i, a) in c.attachments.indexed)
+                            if (a.kind == 'audio')
+                              ActionChip(
+                                key: Key('to-text-$i'),
+                                avatar: const Icon(
+                                  Icons.subtitles_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  c.transcribing == 'chip:${a.name}'
+                                      ? 'Transcribing…'
+                                      : 'To text',
+                                ),
+                                onPressed: c.transcribing == null
+                                    ? () => c.transcribeChip(i)
+                                    : null,
+                              ),
                         ],
                       ),
                     ),
@@ -824,15 +855,22 @@ class _Bubble extends StatelessWidget {
             if (!mine && !streaming && message.text.isNotEmpty)
               Align(
                 alignment: Alignment.centerRight,
-                child: IconButton(
-                  key: const Key('copy-message'),
-                  tooltip: 'Copy as Markdown',
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  color: BragiColors.textSecondary,
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: message.text)),
-                  icon: const Icon(Icons.copy),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (controller.canSpeak)
+                      _ReadAloud(controller: controller, message: message),
+                    IconButton(
+                      key: const Key('copy-message'),
+                      tooltip: 'Copy as Markdown',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 16,
+                      color: BragiColors.textSecondary,
+                      onPressed: () =>
+                          Clipboard.setData(ClipboardData(text: message.text)),
+                      icon: const Icon(Icons.copy),
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -1173,6 +1211,39 @@ class _VideoCard extends StatelessWidget {
   }
 }
 
+/// Read aloud under an answer: on the chat's clip player, Pause while it plays.
+class _ReadAloud extends StatelessWidget {
+  const _ReadAloud({required this.controller, required this.message});
+
+  final BragiController controller;
+  final MessageView message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller.clip;
+    final mine =
+        c != null &&
+        c.file == BragiController.speechKey(message.id) &&
+        c.conversation == controller.current?.id;
+    final playing = mine && c.playing;
+    return IconButton(
+      key: Key('read-aloud-${message.id}'),
+      tooltip: mine && c.loading
+          ? 'Reading…'
+          : (playing ? 'Pause' : 'Read aloud'),
+      visualDensity: VisualDensity.compact,
+      iconSize: 16,
+      color: BragiColors.textSecondary,
+      onPressed: () => controller.readAloud(message),
+      icon: Icon(
+        mine && c.loading
+            ? Icons.hourglass_empty
+            : (playing ? Icons.pause : Icons.volume_up_outlined),
+      ),
+    );
+  }
+}
+
 /// An audio file's player: Play/Pause, a seek bar and elapsed / total.
 class _AudioRow extends StatelessWidget {
   const _AudioRow({required this.controller, required this.file});
@@ -1224,6 +1295,18 @@ class _AudioRow extends StatelessWidget {
             ),
             key: Key('time-${f.id}'),
             style: TextStyle(fontSize: 12, color: BragiColors.textSecondary),
+          ),
+          IconButton(
+            key: Key('to-text-${f.id}'),
+            tooltip: controller.transcribing == 'file:${f.id}'
+                ? 'Transcribing…'
+                : 'To text',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: controller.transcribing == null
+                ? () => controller.transcribeFile(f)
+                : null,
+            icon: const Icon(Icons.subtitles_outlined),
           ),
         ],
       ),

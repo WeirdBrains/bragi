@@ -13,13 +13,16 @@ use async_trait::async_trait;
 use weirdnet_agent::model::ModelBackend;
 use weirdnet_agent::policy::Policy;
 use weirdnet_agent::remote::catalog::{CatalogFeed, CatalogModel, ModelState, Purpose};
-use weirdnet_agent::remote::infer::v2::{Finish, InferBackend, Meta, Output, Request, Usage};
+use weirdnet_agent::remote::infer::v2::{
+    AudioHeader, AudioStream, Finish, InferBackend, Meta, Output, Request, Segment, SpeakBackend, SpeakRequest, TranscribeBackend, TranscribeRequest,
+    Transcript, Usage, Voice,
+};
 use weirdnet_agent::remote::infer::{Admission, InferHost};
 use weirdnet_agent::remote::task::{self, TaskHost, TaskRequest};
 use weirdnet_agent::serve::{RosterAuth, Server, Serving, channel, stream_limits};
 use weirdnet_agent::session::{AgentConfig, AgentSession, Approver};
 use weirdnet_agent::tool::{CallTarget, LocalTools, Tool, ToolContext, ToolError, ToolOutput, ToolRegistry, ToolSpec};
-use weirdnet_agent::{AgentId, AgentIdentity, AgentKind, DeltaSink, Message, ModelError, ModelTurn, Tier, ToolCall};
+use weirdnet_agent::{AgentId, AgentIdentity, AgentKind, AudioFormat, DeltaSink, Message, ModelError, ModelTurn, SpeechProfile, Tier, ToolCall};
 use weirdnet_agent::{Authorize, Caller, CancelToken, RemoteError, Role};
 use weirdnet_device_link::Pairing;
 use weirdnet_net::{Keypair, WEIRDNET};
@@ -34,6 +37,13 @@ pub const WARM_MODEL: &str = "gemma-4-e4b";
 pub const COLD_MODEL: &str = "qwen3-32b";
 /// A second node's own model (the cloud demo).
 pub const BIG_MODEL: &str = "llama-3.3-70b";
+/// The demo's speech-to-text model (catalog/1 purpose `transcribe`).
+pub const TRANSCRIBE_MODEL: &str = "whisper-large-v3-turbo";
+/// The demo's text-to-speech model (purpose `speak`) and its preset voices.
+pub const SPEAK_MODEL: &str = "kokoro-82m";
+pub const DEMO_VOICES: [&str; 2] = ["af_heart", "am_michael"];
+/// The most characters [`SPEAK_MODEL`] takes in one request (so long replies go in pieces).
+pub const DEMO_SPEAK_CHARS: u32 = 400;
 
 /// What a demo node serves.
 #[derive(Debug, Clone)]
@@ -48,6 +58,8 @@ pub struct NodeSpec {
     /// Disk space uploads must leave free here (0: none), so a demo node can refuse with
     /// `no-space`.
     pub keep_free: u64,
+    /// Serves [`TRANSCRIBE_MODEL`] and [`SPEAK_MODEL`] (voice to text and back).
+    pub voice: bool,
 }
 
 impl NodeSpec {
@@ -65,6 +77,7 @@ impl NodeSpec {
             memory: 24_000_000_000,
             standins: true,
             keep_free: 0,
+            voice: true,
         }
     }
 
@@ -78,6 +91,7 @@ impl NodeSpec {
             standins: true,
             // More than its disk has free: uploads here are refused with no-space.
             keep_free: crate::demo_models::KEEP_MORE_THAN_FREE,
+            voice: false,
         }
     }
 }
@@ -565,6 +579,143 @@ impl InferHost for FakeHost {
         let cache_hit = request.assistant_prefix.is_none() && self.faults.seen_before(&model, &prompt);
         Ok(Arc::new(FakeBackend { model, standin, delay: self.delay, cache_hit, faults: self.faults.clone() }))
     }
+
+    fn open_transcribe(&self, _: &Caller, model: Option<&str>) -> std::result::Result<Arc<dyn TranscribeBackend>, RemoteError> {
+        if !self.spec.voice {
+            return Err(RemoteError::unavailable("no transcription model on this node"));
+        }
+        open_demo_transcriber(model)
+    }
+
+    fn open_speak(&self, _: &Caller, request: &SpeakRequest) -> std::result::Result<Arc<dyn SpeakBackend>, RemoteError> {
+        if !self.spec.voice {
+            return Err(RemoteError::unavailable("no speech model on this node"));
+        }
+        open_demo_speaker(request)
+    }
+}
+
+/// The demo's catalog entries for voice: [`TRANSCRIBE_MODEL`] and [`SPEAK_MODEL`] (warm), with
+/// the speaker's profile ([`DEMO_VOICES`], WAV at 8 kHz, a speed, English, [`DEMO_SPEAK_CHARS`]).
+pub fn voice_catalog() -> Vec<CatalogModel> {
+    vec![
+        CatalogModel::new(TRANSCRIBE_MODEL, Purpose::Transcribe, ModelState::Warm).with_replicas(1),
+        CatalogModel::new(SPEAK_MODEL, Purpose::Speak, ModelState::Warm).with_replicas(1).with_speech(
+            SpeechProfile::new()
+                .with_presets(DEMO_VOICES.iter().map(|v| v.to_string()).collect())
+                .with_formats(vec![AudioFormat::Wav])
+                .with_speed(true)
+                .with_languages(vec!["en".into()])
+                .with_sample_rate(8000)
+                .with_max_input_chars(DEMO_SPEAK_CHARS),
+        ),
+    ]
+}
+
+/// What the demo transcriber hears in `audio`: a sentence that names the clip's length (WAV;
+/// other formats: "a clip"), timed in two halves when asked.
+pub fn demo_transcript(audio: &[u8], format: &str, language: Option<&str>, timestamps: bool) -> Transcript {
+    let ms = if format == "wav" { crate::audio::duration_ms(audio) } else { None };
+    let length = ms.map(|ms| format!("{:.1} second clip", ms as f64 / 1000.0)).unwrap_or_else(|| "clip".into());
+    let (first, second) = ("This is the demo transcript".to_string(), format!("of a {length}."));
+    let mut t = Transcript::new(format!("{first} {second}")).with_language(language.unwrap_or("en"));
+    if let Some(ms) = ms {
+        t = t.with_duration_ms(ms);
+        if timestamps {
+            t = t.with_segments(vec![Segment::new(0, ms / 2, first), Segment::new(ms / 2, ms, second)]);
+        }
+    }
+    t
+}
+
+/// The demo's speech for `request`: a tone as long as the text takes to say (40 ms a character
+/// at speed 1.0, between 0.2 and 5 s), higher for [`DEMO_VOICES`]`[0]`; a mono 8 kHz WAV.
+pub fn demo_speech(request: &SpeakRequest) -> Vec<u8> {
+    let chars = request.input.chars().max(1);
+    let per_mille = u64::from(request.speed.unwrap_or(1000).max(1));
+    let ms = (chars * 40 * 1000 / per_mille).clamp(200, 5000) as u32;
+    let hz = match &request.voice {
+        Some(Voice::Preset { name }) if name != DEMO_VOICES[0] => 330,
+        _ => 440,
+    };
+    tone_wav(ms, hz)
+}
+
+fn open_demo_transcriber(model: Option<&str>) -> std::result::Result<Arc<dyn TranscribeBackend>, RemoteError> {
+    match model {
+        None => Ok(Arc::new(DemoTranscriber)),
+        Some(m) if m == TRANSCRIBE_MODEL => Ok(Arc::new(DemoTranscriber)),
+        Some(m) => Err(RemoteError::BadRequest { message: format!("model `{m}` does not transcribe audio") }),
+    }
+}
+
+fn open_demo_speaker(request: &SpeakRequest) -> std::result::Result<Arc<dyn SpeakBackend>, RemoteError> {
+    if let Some(m) = request.model.as_deref().filter(|m| *m != SPEAK_MODEL) {
+        return Err(RemoteError::BadRequest { message: format!("model `{m}` does not speak (text to speech)") });
+    }
+    if let Some(Voice::Preset { name }) = &request.voice
+        && !DEMO_VOICES.contains(&name.as_str())
+    {
+        return Err(RemoteError::BadRequest { message: format!("{SPEAK_MODEL} has no voice `{name}` (voices: {})", DEMO_VOICES.join(", ")) });
+    }
+    if request.format.is_some_and(|f| f != AudioFormat::Wav) {
+        return Err(RemoteError::BadRequest { message: format!("{SPEAK_MODEL} makes wav only") });
+    }
+    if request.input.chars() > u64::from(DEMO_SPEAK_CHARS) {
+        return Err(RemoteError::BadRequest { message: format!("{SPEAK_MODEL} takes at most {DEMO_SPEAK_CHARS} characters") });
+    }
+    Ok(Arc::new(DemoSpeaker))
+}
+
+/// [`demo_transcript`] as a transcription backend.
+pub struct DemoTranscriber;
+
+#[async_trait]
+impl TranscribeBackend for DemoTranscriber {
+    fn name(&self) -> String {
+        TRANSCRIBE_MODEL.into()
+    }
+
+    async fn transcribe(&self, request: &TranscribeRequest, _: &CancelToken) -> std::result::Result<Transcript, RemoteError> {
+        Ok(demo_transcript(&request.audio, &request.format, request.language.as_deref(), request.timestamps))
+    }
+}
+
+/// [`demo_speech`] as a speech backend.
+pub struct DemoSpeaker;
+
+#[async_trait]
+impl SpeakBackend for DemoSpeaker {
+    fn name(&self) -> String {
+        SPEAK_MODEL.into()
+    }
+
+    async fn speak(&self, request: &SpeakRequest, _: &CancelToken) -> std::result::Result<AudioStream, RemoteError> {
+        let header = AudioHeader::new(AudioFormat::Wav).with_sample_rate(8000).with_channels(1);
+        Ok(AudioStream::from_file(header, demo_speech(request), None))
+    }
+}
+
+/// An inference host that serves only the demo's voice models, admitting everyone: for tests that
+/// put weirdnet-openai's bridge (or another server) in front of a pool on the memory transport.
+pub struct VoiceHost;
+
+impl InferHost for VoiceHost {
+    fn authorize(&self, _: &Caller) -> std::result::Result<(), RemoteError> {
+        Ok(())
+    }
+
+    fn open(&self, _: &Caller, _: Option<&str>) -> std::result::Result<Arc<dyn ModelBackend>, RemoteError> {
+        Err(RemoteError::Unsupported { message: "the voice host serves no chat".into() })
+    }
+
+    fn open_transcribe(&self, _: &Caller, model: Option<&str>) -> std::result::Result<Arc<dyn TranscribeBackend>, RemoteError> {
+        open_demo_transcriber(model)
+    }
+
+    fn open_speak(&self, _: &Caller, request: &SpeakRequest) -> std::result::Result<Arc<dyn SpeakBackend>, RemoteError> {
+        open_demo_speaker(request)
+    }
 }
 
 /// The demo inference node.
@@ -639,6 +790,9 @@ impl DemoNode {
             .collect();
         if spec.embedding {
             models.push(CatalogModel::new("nomic-embed", Purpose::Embedding, ModelState::Warm));
+        }
+        if spec.voice {
+            models.extend(voice_catalog());
         }
         feed.publish(models);
         let mut registry = ToolRegistry::new();

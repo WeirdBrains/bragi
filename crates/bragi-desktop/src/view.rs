@@ -35,6 +35,7 @@ mod themes;
 mod training;
 mod upload;
 mod upload_scenario;
+mod voice;
 mod wake;
 
 actions!(bragi, [Quit, Stop, ChatPageUp, ChatPageDown, ChatTop, ChatBottom]);
@@ -148,6 +149,9 @@ pub struct BragiView {
     video_tick: Option<Task<()>>,
     /// The player put the window fullscreen (and puts it back when it leaves fullscreen).
     video_window_fullscreen: bool,
+    /// What is being read aloud (`<message id>#speech`) or transcribed (`chip:<name>`,
+    /// `file:<id>`) right now.
+    voice_busy: Option<String>,
     /// Deleting history (see `delete`): the delete waiting to be confirmed, the typed word Clear
     /// all history wants, the last delete while it can be undone, and the Settings view.
     confirm: Option<delete::Confirm>,
@@ -305,6 +309,7 @@ impl BragiView {
             video_fallbacks: HashMap::new(),
             video_tick: None,
             video_window_fullscreen: false,
+            voice_busy: None,
             attachments: Vec::new(),
             attach_input,
             attach_open: false,
@@ -1991,6 +1996,12 @@ impl BragiView {
             )
             .child(bar)
             .child(div().text_size(px(12.)).text_color(rgb(t.text_secondary)).child(bragi_core::audio::times(pos, total)))
+            .child({
+                let file = f.clone();
+                let busy = self.transcribing_now(&format!("file:{}", f.id));
+                self.button(SharedString::from(format!("to-text-{}", f.id)), if busy { "…" } else { "To text" }, false)
+                    .on_click(cx.listener(move |v, _, _, cx| v.transcribe_file(&file, cx)))
+            })
             .children(mine.map(|p| div().text_size(px(11.)).text_color(rgb(t.text_secondary)).child(p.output.clone())))
     }
 
@@ -2086,12 +2097,26 @@ impl BragiView {
             .hover(|h| h.bg(rgb(t.surface_variant)).text_color(rgb(t.text_primary)))
             .on_click(cx.listener(move |v, _, _, cx| v.copy_text(copy_id.clone(), raw.clone(), cx)))
             .child(if copied { "Copied" } else { "Copy" });
+        let speak = self.can_speak().then(|| {
+            let id = m.id.clone();
+            div()
+                .id(SharedString::from(format!("speak-{key}")))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(5.))
+                .text_size(px(11.))
+                .text_color(rgb(t.text_secondary))
+                .cursor_pointer()
+                .hover(|h| h.bg(rgb(t.surface_variant)).text_color(rgb(t.text_primary)))
+                .on_click(cx.listener(move |v, _, _, cx| v.read_aloud(&id, cx)))
+                .child(self.read_aloud_label(&m.id))
+        });
         div()
             .flex()
             .flex_col()
             .gap(px(6.))
             .child(text.child(markdown::render(&doc, &style, &key)))
-            .when(m.state != MessageState::Streaming, |d| d.child(div().flex().flex_row().justify_end().child(copy)))
+            .when(m.state != MessageState::Streaming, |d| d.child(div().flex().flex_row().justify_end().gap(px(4.)).children(speak).child(copy)))
             .into_any_element()
     }
 
@@ -2166,6 +2191,22 @@ impl BragiView {
                         .on_click(cx.listener(move |v, _, _, cx| v.detach(i, cx)))
                         .child(format!("{} ×", a.label())),
                 );
+                if Self::transcribable(a) {
+                    let busy = self.transcribing_now(&format!("chip:{}", a.name));
+                    chips = chips.child(
+                        div()
+                            .id(SharedString::from(format!("chip-text-{i}")))
+                            .px(px(10.))
+                            .py(px(4.))
+                            .rounded(px(12.))
+                            .text_size(px(12.))
+                            .text_color(rgb(t.text_secondary))
+                            .cursor_pointer()
+                            .hover(|h| h.bg(rgb(t.surface_variant)).text_color(rgb(t.text_primary)))
+                            .on_click(cx.listener(move |v, _, _, cx| v.transcribe_chip(i, cx)))
+                            .child(if busy { "Transcribing…" } else { "To text" }),
+                    );
+                }
             }
             above = above.child(chips);
         }
@@ -2646,6 +2687,32 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
     this.update(cx, |v, cx| v.new_chat(cx)).map_err(|e| e.to_string())?;
     wait_for(&this, cx, "the clip to stop with the chat", |v| v.player.is_none() && v.deck.clip().is_none()).await?;
     step("audio stops with the chat");
+
+    // Voice: a sound in the message box to text (in its place), then the answer read aloud on the
+    // same player.
+    this.update(cx, |v, cx| {
+        v.new_chat(cx);
+        v.attach_path(&low.display().to_string(), cx)
+    })
+    .map_err(|e| e.to_string())?;
+    wait_for(&this, cx, "the sound chip", |v| v.attachments.len() == 1).await?;
+    this.update(cx, |v, cx| v.transcribe_chip(0, cx)).map_err(|e| e.to_string())?;
+    wait_for(&this, cx, "the transcript in the message box", |v| v.voice_busy.is_none() && v.attachments.is_empty()).await?;
+    let draft = this.update(cx, |v, cx| v.prompt.read(cx).text().to_string()).map_err(|e| e.to_string())?;
+    if draft != "This is the demo transcript of a 3.0 second clip." {
+        return Err(format!("the transcript: {draft:?}"));
+    }
+    step("voice to text");
+    press_send(&this, cx)?;
+    wait_for(&this, cx, "the answer", |v| v.streaming.is_none() && last_assistant(v).is_some_and(|m| m.state == MessageState::Complete)).await?;
+    let answer = this.read_with(cx, |v, _| last_assistant(v).map(|m| m.id.clone()).unwrap_or_default()).map_err(|e| e.to_string())?;
+    this.update(cx, |v, cx| v.read_aloud(&answer, cx)).map_err(|e| e.to_string())?;
+    let key = voice::speech_key(&answer);
+    wait_for(&this, cx, "the answer read aloud", |v| v.player.as_ref().is_some_and(|p| p.file == key && p.playing())).await?;
+    step("read aloud");
+    shot(cx, "16g-read-aloud").await;
+    this.update(cx, |v, cx| v.read_aloud(&answer, cx)).map_err(|e| e.to_string())?;
+    wait_for(&this, cx, "the reading to pause", |v| v.player.as_ref().is_some_and(|p| !p.playing())).await?;
     drop(dir);
 
     this.update(cx, |v, cx| {

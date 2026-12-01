@@ -69,6 +69,9 @@ pub const CHAT_HELP: &[(&str, &str)] = &[
     ("/rename NAME · /nest F", "rename · move the selected folder"),
     ("/attach PATH · /detach", "attach a text, image, audio or video file · drop them"),
     ("/frames · /play", "the frames the model saw of the chat's video · open it in the system player"),
+    ("/transcribe [PATH]", "voice to text: a sound file (or the attached sound) into the message box"),
+    ("/speak [TEXT] · /listen", "text to voice: the last answer (or TEXT) to a WAV · open it in the system player"),
+    ("/voices · /voice [k=v… | clear]", "what transcribes and speaks here · your voice, speed, language and models"),
     ("/store-clips [on|off]", "copy attached clips into their messages so your other devices can play them"),
     (
         "/on-device [on|off|use|get|stop|remove]",
