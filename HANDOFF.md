@@ -2,6 +2,16 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 14:50 EST: v0.20.0 published, signed and on TAUR
+
+[v0.20.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.20.0) (`release: v0.20.0`, 734d2b7, tag `v0.20.0`, cut on main bed7d8c): voice to text and text to voice in every shell, the optional Ymir link with first-run Connect OpenAI, and Android release signing. Michael (12-01): "And then 1-3 in order and cut a release". The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46714816774) passed on every job on the first run.
+- Android: the three apks and the `aab` are signed with the 2026-12-01 upload key (`apksigner verify --print-certs` and `keytool -printcert -jarfile`: SHA-256 `FC:B7:61:A6:…:D1:F3:1F:CC`, as in [docs/RELEASES.md](docs/RELEASES.md)). The `aab` (for Play) is attached to the release beside the apks; it is not in `release.toml`'s file list, so it was uploaded with `gh release upload` and is not in `SHA256SUMS`.
+- All 42 files were scanned: only the public packager address, with no host paths or host names. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with `E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42` (each "Good signature"; the key stayed there). The release has 49 files (41 from `release.toml`, `SHA256SUMS`, 6 signatures and the `aab`), and `assets 0.20.0` passed.
+- bragi-bin, Nix `release.json` and the site's `latestVersion`/`latestDate` are at 0.20.0 (8ffbf46). TAUR has bragi-bin 0.20.0-1 (dry run first).
+- iOS: the unsigned ipa only; TestFlight needs the App Store Connect app record (by hand, [docs/RELEASES.md](docs/RELEASES.md#testflight)).
+
+**Next:** the video soundtrack transcript (`feature/video-transcript`), then the voice follow-ups (microphone input), then the next release.
+
 ## 2026-12-01 13:10 EST: Android release key and TestFlight script (`feat/android-signing`)
 
 Michael (12-01): "You can use the team signed in on my mac for testflight. Generate some keys for the Android side".
