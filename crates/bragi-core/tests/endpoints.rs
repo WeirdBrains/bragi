@@ -226,3 +226,21 @@ async fn code_requests_route_by_target_and_stay_out_of_history() {
     assert!(core.complete_to(vec![], None, None).is_err());
     assert!(core.conversations(0, 10).unwrap().is_empty(), "nothing was saved");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_providers_reasoning_summary_is_kept_beside_the_whole_reasoning() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (core, _demo) = linked(tmp.path()).await;
+    let mock =
+        mock_openai(None, vec!["mock-1"], Chat::Details(vec!["First I list ", "the divisors."], "Listed the divisors", vec!["391 = 17 x 23"])).await;
+    let v = core.add_endpoint(input("Mock", &mock.url, EndpointMode::Alongside), None).unwrap();
+    let mut h = core.send_to(None, "is 391 prime?", None, Vec::new(), Some(endpoint_target(&core, &v.id))).unwrap();
+    let conv = h.conversation_id.clone();
+    let events = drain(&mut h).await;
+    assert!(matches!(events.last(), Some(ChatEvent::Done { .. })), "{events:?}");
+    let m = core.conversation(&conv).unwrap().messages.pop().unwrap();
+    assert_eq!(m.text, "391 = 17 x 23");
+    assert_eq!(m.reasoning, "First I list the divisors.", "the whole reasoning, not the summary");
+    assert_eq!(m.reasoning_summary.as_deref(), Some("Listed the divisors"));
+    assert_eq!(bragi_core::think::headline(m.reasoning_summary.as_deref(), &m.reasoning).as_deref(), Some("Listed the divisors"));
+}

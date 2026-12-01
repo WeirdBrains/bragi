@@ -114,37 +114,28 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-macos
-      - name: LGPL ffmpeg and ffprobe, universal (scripts/build-ffmpeg.sh for each arch, then lipo)
+      - name: LGPL ffmpeg and ffprobe for Apple Silicon (scripts/build-ffmpeg.sh)
         run: |
           brew install nasm
           FFMPEG_CROSS="--extra-cflags=-mmacosx-version-min=11.0 --extra-ldflags=-mmacosx-version-min=11.0" \
-            scripts/build-ffmpeg.sh "$RUNNER_TEMP/ffmpeg-arm64"
-          FFMPEG_CROSS="--enable-cross-compile --arch=x86_64 --target-os=darwin --cc=clang --extra-cflags=--target=x86_64-apple-macos11 --extra-ldflags=--target=x86_64-apple-macos11" \
-            scripts/build-ffmpeg.sh "$RUNNER_TEMP/ffmpeg-x86_64"
+            scripts/build-ffmpeg.sh "$RUNNER_TEMP/ffmpeg"
           u="$RUNNER_TEMP/ffmpeg"
-          mkdir -p "$u/bin"
-          for b in ffmpeg ffprobe; do
-            lipo -create -output "$u/bin/$b" "$RUNNER_TEMP/ffmpeg-arm64/bin/$b" "$RUNNER_TEMP/ffmpeg-x86_64/bin/$b"
-            lipo -info "$u/bin/$b"
-          done
-          cp "$RUNNER_TEMP/ffmpeg-arm64/LICENSE.md" "$RUNNER_TEMP/ffmpeg-arm64/SOURCE.txt" "$u/"
-          { echo "arm64:"; cat "$RUNNER_TEMP/ffmpeg-arm64/CONFIG.txt"; echo; echo "x86_64:"; cat "$RUNNER_TEMP/ffmpeg-x86_64/CONFIG.txt"; } > "$u/CONFIG.txt"
+          lipo -info "$u/bin/ffmpeg" "$u/bin/ffprobe"
           "$u/bin/ffmpeg" -hide_banner -version | sed -n 1p
           echo "BRAGI_FFMPEG_DIR=$u" >> "$GITHUB_ENV"
       - run: scripts/dist-macos.sh
         env:
           BRAGI_FEATURES: on-device
-      - name: The on-device engine (llama.cpp with Metal) is in both slices, and no runner path is
+      - name: The on-device engine (llama.cpp with Metal) is in the binary, and no runner path is
         run: |
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            grep -aq llama_model_load "target/$t/release/bragi" || { echo "::error::$t bragi was built without the on-device engine"; exit 1; }
-            otool -L "target/$t/release/bragi" | grep -q '/Metal.framework/' || { echo "::error::$t bragi does not link Metal"; exit 1; }
-          done
-          paths=$(strings -a target/aarch64-apple-darwin/release/bragi target/x86_64-apple-darwin/release/bragi | grep -E '/Users/runner|/private/var/folders|/Volumes/' | sort -u || true)
+          t=aarch64-apple-darwin
+          grep -aq llama_model_load "target/$t/release/bragi" || { echo "::error::$t bragi was built without the on-device engine"; exit 1; }
+          otool -L "target/$t/release/bragi" | grep -q '/Metal.framework/' || { echo "::error::$t bragi does not link Metal"; exit 1; }
+          paths=$(strings -a target/$t/release/bragi | grep -E '/Users/runner|/private/var/folders|/Volumes/' | sort -u || true)
           # GPUI's build embeds its compiled shaders.metallib, which records the metallib command and its
           # build-dir paths. That comes from the GPUI git dependency (not changed here) and was in earlier
           # releases too, so it is reported as a warning; any other runner path fails the job.
@@ -156,14 +147,14 @@ jobs:
           fi
       - name: The app and the tarball bundle ffmpeg
         run: |
-          unzip -l dist/bragi-*-universal-apple-darwin.zip | grep -q 'Bragi.app/Contents/Helpers/ffprobe$'
-          unzip -l dist/bragi-*-universal-apple-darwin.zip | grep -q 'Bragi.app/Contents/Helpers/ffmpeg$'
-          tar -tzf dist/bragi-*-universal-apple-darwin.tar.gz | grep -q '/ffmpeg$'
-      - name: The universal binary starts
-        run: cd "$RUNNER_TEMP" && tar -xzf "$GITHUB_WORKSPACE"/dist/bragi-*-universal-apple-darwin.tar.gz && ./bragi-*/bragi --version && ./bragi-*/bragi-tui --version
+          unzip -l dist/bragi-*-aarch64-apple-darwin.zip | grep -q 'Bragi.app/Contents/Helpers/ffprobe$'
+          unzip -l dist/bragi-*-aarch64-apple-darwin.zip | grep -q 'Bragi.app/Contents/Helpers/ffmpeg$'
+          tar -tzf dist/bragi-*-aarch64-apple-darwin.tar.gz | grep -q '/ffmpeg$'
+      - name: The binary starts
+        run: cd "$RUNNER_TEMP" && tar -xzf "$GITHUB_WORKSPACE"/dist/bragi-*-aarch64-apple-darwin.tar.gz && ./bragi-*/bragi --version && ./bragi-*/bragi-tui --version
       - uses: actions/upload-artifact@v4
         with:
-          name: bragi-macos-universal
+          name: bragi-macos-aarch64
           path: |
             dist/*.zip
             dist/*.dmg

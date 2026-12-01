@@ -1088,7 +1088,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-bridge"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "bragi-core",
  "flutter_rust_bridge",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-core"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-desktop"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "base64 0.21.7",
  "bragi-core",
@@ -1161,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-mcp"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1178,7 +1178,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-serve"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1197,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "bragi-tui"
-version = "0.17.0"
+version = "0.19.1"
 dependencies = [
  "base64 0.21.7",
  "bragi-core",
@@ -10083,9 +10083,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-backends"
-version = "0.4.10"
+version = "0.4.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9316154ec5c4ba319ee5191b454dda77fe154565b20a7c47f8e2e89d1d08be70"
+checksum = "81c71f080e5168fa969af161a9459889cdb5ef16a6f505c0eaa7609e92415564"
 dependencies = [
  "async-trait",
  "axum",

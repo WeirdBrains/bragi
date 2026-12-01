@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bragi_core::demo::{DemoNode, THINK_INLINE_PROMPT, THINK_PROMPT, WARM_MODEL, answer_for, reasoning_for};
+use bragi_core::demo::{DemoNode, THINK_INLINE_PROMPT, THINK_LONG_PROMPT, THINK_PROMPT, WARM_MODEL, answer_for, long_reasoning, reasoning_for};
 use bragi_core::{AppState, ChatEvent, Core, MessageState, PairState};
 
 async fn until(core: &Core, what: &str, f: impl Fn(&AppState) -> bool) {
@@ -34,7 +34,8 @@ async fn paired(dir: &std::path::Path) -> (Arc<DemoNode>, Core) {
 }
 
 /// Plays one answer the way a shell does and checks the order: reasoning, `Thought`, answer.
-async fn think(core: &Core, prompt: &str) {
+/// Returns the conversation.
+async fn think(core: &Core, prompt: &str) -> String {
     let mut h = core.send(None, prompt, Some(WARM_MODEL.into())).unwrap();
     let (mut reasoning, mut text, mut thought, mut order) = (String::new(), String::new(), None, Vec::new());
     while let Some(ev) = tokio::time::timeout(Duration::from_secs(20), h.events.recv()).await.expect("stream stalled") {
@@ -77,6 +78,7 @@ async fn think(core: &Core, prompt: &str) {
     assert_eq!(m.text, text);
     assert_eq!(m.reasoning.trim(), want_reasoning);
     assert_eq!(m.thinking_ms, thought);
+    h.conversation_id
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -96,4 +98,37 @@ async fn reasoning_frames_and_inline_think_blocks() {
     }
     let m = core.conversation(&h.conversation_id).unwrap().messages.pop().unwrap();
     assert!(m.reasoning.is_empty() && m.thinking_ms.is_none());
+}
+
+/// Michael's t71u: the whole reasoning stays after the answer, not a summary of it. Long
+/// reasoning streams, is saved whole, survives a restart (read back from the store), and the
+/// pages a shell draws when the Thinking section opens join back to every byte of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn long_reasoning_is_kept_whole_through_a_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, core) = paired(tmp.path()).await;
+    let prompt = format!("{THINK_LONG_PROMPT} is it prime?");
+    let conv = think(&core, &prompt).await;
+    let want = long_reasoning();
+    assert!(want.len() > 30_000, "long enough to page: {}", want.len());
+    let before = core.conversation(&conv).unwrap().messages.pop().unwrap();
+    assert_eq!(before.reasoning.trim(), want.trim());
+    drop(core);
+
+    // The app starts again on the same profile: the message comes back from the store.
+    let core = Core::start(demo.app_config(&tmp.path().join("app"), "Bragi test")).unwrap();
+    until(&core, "linked again", |s| matches!(s.pair, PairState::Linked { .. })).await;
+    let m = core.conversation(&conv).unwrap().messages.pop().unwrap();
+    assert_eq!(m.reasoning, before.reasoning, "every byte after a restart");
+    assert_eq!(m.thinking_ms, before.thinking_ms);
+
+    // Folded: a one-line headline. Open: the pages, which join back to the whole text.
+    assert_eq!(
+        bragi_core::think::headline(m.reasoning_summary.as_deref(), &m.reasoning).as_deref(),
+        Some("Here's a thinking process for the long question")
+    );
+    let pages = bragi_core::think::pages(m.reasoning.trim(), bragi_core::think::PAGE_BYTES);
+    assert!(pages.len() > 5, "{} pages", pages.len());
+    assert_eq!(pages.concat(), m.reasoning.trim());
+    assert!(pages.last().unwrap().ends_with("so the answer follows."));
 }

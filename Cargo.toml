@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/bragi-core", "crates/bragi-desktop", "crates/bragi-bridge", "crates/bragi-tui", "crates/bragi-serve", "crates/bragi-mcp"]
 
 [workspace.package]
-version = "0.17.0"
+version = "0.19.1"
 edition = "2024"
 rust-version = "1.99"
 license = "BSD-3-Clause"
@@ -19,7 +19,7 @@ bragi-mcp = { path = "crates/bragi-mcp" }
 # Published Weirdnet crates, used as they are.
 weirdnet-agent = { version = "0.5.11", features = ["pool", "serve"] }
 # Model management over Weirdnet (LF-30): the models/1 client and its types, and the Hub search.
-weirdnet-backends = { version = "0.4.10", features = ["node"] }
+weirdnet-backends = { version = "0.4.11", features = ["node"] }
 weirdnet-model = { version = "0.5.5", default-features = false }
 weirdnet-device-link = "0.4.2"
 weirdnet-net = "=0.8.3"

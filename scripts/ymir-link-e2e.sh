@@ -8,6 +8,10 @@
 # YMIR_BIN holds `ymird`, `ymirctl` and `ymir-mock-engine` (cargo build -p ymird -p ymirctl -p
 # ymir-testkit --bins in the Ymir repo). BRAGI_EXAMPLE is the built `ymir_link_e2e` example
 # (cargo build -p bragi-core --example ymir_link_e2e). Nothing touches a live pool or opens a window.
+#
+# A Ymir server's code links cert-only by default (Bragi sends a certificate, never the identity seed);
+# the script checks that. BRAGI_E2E_FULL_IDENTITY=1 runs the opt-out instead: the full-identity link,
+# where the node receives the seed.
 set -euo pipefail
 
 : "${YMIR_BIN:?set YMIR_BIN to the directory with ymird, ymirctl and ymir-mock-engine}"
@@ -89,7 +93,7 @@ ADDR1=$(node_addr "$N1"); ok "node1 is up on Weirdnet at a loopback address"
 USER1=$(YMIRCTL "$N1" pool devices | sed -n 's/^Identity //p')
 
 # 2. Bragi (headless) shows its code; `ymirctl pool add` opens it. Check the codes match.
-env -i PATH="$PATH" HOME="$ROOT/home" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" RUST_LOG=warn BRAGI_E2E_CERT_ONLY="${BRAGI_E2E_CERT_ONLY:-}" \
+env -i PATH="$PATH" HOME="$ROOT/home" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" RUST_LOG=warn BRAGI_E2E_FULL_IDENTITY="${BRAGI_E2E_FULL_IDENTITY:-}" \
   "$BRAGI_EXAMPLE" "$ROOT/bragi" "$ADDR1" "$WORK" > "$ROOT/bragi.out" 2>&1 &
 BPID=$!; PIDS+=($BPID)
 wait_for 60 "Bragi's link code" test -s "$WORK/bragi.link"
@@ -111,8 +115,9 @@ ok "node1 roster lists Bragi (bragi-e2e)"
 
 # 3. A second Ymir node shows `ymirctl pool link`; the linked Bragi opens that code.
 N2="$ROOT/ymir2"; node_toml "$N2" node2 "model" "\"$ADDR1\""
-# With BRAGI_E2E_CERT_ONLY=1, node2 takes only a cert-only link and Bragi sends one (no seed).
-LINK_ARGS=(); [[ ${BRAGI_E2E_CERT_ONLY:-} == 1 ]] && LINK_ARGS=(--cert-only)
+# By default node2 takes only a cert-only link and Bragi sends one (no seed). With
+# BRAGI_E2E_FULL_IDENTITY=1 node2 takes either, and Bragi sends the seed.
+LINK_ARGS=(--cert-only); [[ ${BRAGI_E2E_FULL_IDENTITY:-} == 1 ]] && LINK_ARGS=()
 ( sleep 8; echo y ) | YMIRCTL "$N2" pool link "${LINK_ARGS[@]}" > "$ROOT/link2.out" 2>&1 &
 LPID=$!; PIDS+=($LPID)
 wait_for 60 "node2's link code" grep -q "weirdnet-ymir://link/" "$ROOT/link2.out"
@@ -128,10 +133,14 @@ wait_for 60 "Bragi to finish" test -f "$WORK/bragi.done2"
 USER2=$(YMIRCTL "$N2" pool devices | sed -n 's/^Identity \([^ ]*\).*/\1/p')
 [[ -n $USER1 && "$USER1" == "$USER2" ]] || fail "node2 joined a different identity ($USER1 vs $USER2)"
 ok "node2 was linked by Bragi (direction 2) into the same identity"
-if [[ ${BRAGI_E2E_CERT_ONLY:-} == 1 ]]; then
+if [[ ${BRAGI_E2E_FULL_IDENTITY:-} == 1 ]]; then
+  [[ -f "$N2/state/pool/seed" ]] || fail "node2 holds no seed after a full-identity link"
+  grep -q "^Linked as" "$ROOT/link2.out" || fail "node2 was not linked with the full identity"
+  ok "node2 holds the seed (full identity, the opt-out)"
+else
   [[ ! -e "$N2/state/pool/seed" && -f "$N2/state/pool/credential.json" ]] || fail "node2 holds a seed after a cert-only link"
   grep -q "^Linked cert-only as" "$ROOT/link2.out" || fail "node2 was not linked cert-only"
-  ok "node2 holds no seed (cert-only)"
+  ok "node2 holds no seed (cert-only, the default)"
 fi
 
 # 4. node2 joins Weirdnet; the roster change reaches node1 and node1 sees node2.

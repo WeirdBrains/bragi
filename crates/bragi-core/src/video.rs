@@ -28,6 +28,12 @@ pub use weirdnet_agent::MediaLimits;
 
 use crate::error::{CoreError, ErrorKind, Result};
 
+/// Tokens one frame is counted at for a model that reads video itself but reports no image cost
+/// ([`ModelLimits::for_video_model`]): about a 448-pixel frame for the Qwen-VL family (32-pixel
+/// merged patches, 14 x 14 = 196) with room to spare. Ymir 0.25 reports the real cost.
+pub const VIDEO_FRAME_TOKENS: u32 = 256;
+/// Longest edge, in pixels, of the frames sampled for such a model.
+pub const VIDEO_FRAME_EDGE: u32 = 448;
 /// Largest clip read from disk. A limit on what is *read*; what travels is bounded by the plan.
 pub const MAX_CLIP_BYTES: u64 = 500 * 1024 * 1024;
 /// Largest clip copied into its message for linked devices ([`VideoPrefs::store_clip`]). Larger
@@ -93,6 +99,36 @@ impl ModelLimits {
         }
         if self.context_tokens.is_none() {
             out.push("context size");
+        }
+        out
+    }
+
+    /// The image cost is neither reported nor set: what [`for_video_model`](Self::for_video_model)
+    /// fills in for a model that reads video itself.
+    pub fn image_cost_unknown(&self) -> bool {
+        self.media.image_tokens.is_none() && self.media.image_patch.is_none()
+    }
+
+    /// For a model that reads video itself (`video`) and reports its video limits, but whose image
+    /// cost nobody reported (a video model is often not marked for images, so Ymir before 0.25
+    /// reports no `image_tokens` for it): its frames are sized from its video limits instead of
+    /// refusing. Each frame is taken at
+    /// [`VIDEO_FRAME_EDGE`] pixels on its longer edge (or the model's smaller edge) and counted at
+    /// [`VIDEO_FRAME_TOKENS`] tokens, and no more frames than the model reads from a whole clip
+    /// (`video_frames_per_minute` over `video_max_seconds`) are sent. Anything reported or set by
+    /// the user is kept as is; a model that doesn't read video is unchanged.
+    pub fn for_video_model(self, video: bool) -> ModelLimits {
+        let m = &self.media;
+        let video_limits = m.video_max_seconds.is_some() || m.video_frames_per_minute.is_some();
+        if !video || !video_limits || !self.image_cost_unknown() {
+            return self;
+        }
+        let mut out = self;
+        out.media.image_tokens = Some(VIDEO_FRAME_TOKENS);
+        out.media.image_edge = lower(out.media.image_edge, Some(VIDEO_FRAME_EDGE));
+        if let (None, Some(per_min), Some(secs)) = (out.media.max_images, out.media.video_frames_per_minute, out.media.video_max_seconds) {
+            let n = (u64::from(per_min) * u64::from(secs)).div_ceil(60).clamp(1, u64::from(u32::MAX));
+            out.media.max_images = Some(n as u32);
         }
         out
     }
@@ -195,10 +231,17 @@ impl LimitsView {
         Self { model: model.into(), effective: reported.with_override(&user), reported, user, video: false }
     }
 
-    /// With whether the model reads video itself.
+    /// With whether the model reads video itself: then a missing image cost is estimated from its
+    /// video limits ([`ModelLimits::for_video_model`]) rather than blocking video.
     pub fn with_video(mut self, video: bool) -> Self {
         self.video = video;
+        self.effective = self.reported.with_override(&self.user).for_video_model(video);
         self
+    }
+
+    /// The image cost is the estimate for a video model, not a reported or user number.
+    pub fn estimated(&self) -> bool {
+        self.effective != self.reported.with_override(&self.user)
     }
 
     /// What the chip says about sending clips whole: empty for a model that doesn't read video,
@@ -239,8 +282,9 @@ impl LimitsView {
         let yours =
             if yours.is_empty() { String::new() } else { format!(" · yours: {}", yours.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")) };
         let whole = self.whole_note();
+        let estimated = if self.estimated() { " · frame cost estimated" } else { "" };
         if self.ready() {
-            format!("video ready ({}{yours}){whole}", self.effective.describe())
+            format!("video ready ({}{yours}{estimated}){whole}", self.effective.describe())
         } else {
             format!("video needs {}: set limits for {}{yours}{whole}", join_and(&self.effective.missing()), self.model)
         }
@@ -419,6 +463,20 @@ pub struct Probe {
     pub has_audio: bool,
 }
 
+impl Probe {
+    /// The time of the clip's last decodable frame: one frame before its end (the container's
+    /// rate, else 100 ms). A seek after it finds no frame, so planned frames stop there.
+    pub fn last_frame_ms(&self) -> u64 {
+        let frame = self.fps.filter(|f| *f > 0.0).map_or(100, |f| (1000.0 / f64::from(f)).ceil() as u64);
+        self.duration_ms.saturating_sub(frame)
+    }
+}
+
+/// ffmpeg decoded nothing at `at_ms` (a seek past the last frame, or a damaged stretch).
+pub fn no_frame(name: &str, at_ms: u64) -> CoreError {
+    bad(format!("ffmpeg returned no frame of {name} at {}; the clip may end early or be damaged there", label(at_ms)))
+}
+
 /// One decoded frame, encoded for the model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
@@ -538,6 +596,12 @@ impl Budget {
         if frames == 0 || (frames < 2 && clip.len_ms > 2_000) {
             return Err(Refusal::NoRoom { model: model.to_string(), frames });
         }
+        // No more frames than the model reads from the clip itself: its frames per minute over
+        // the clip's length (at least one). 120 a minute is 8 frames for a 4 s clip.
+        let frames = match media.video_frames_per_minute.filter(|f| *f > 0) {
+            Some(per_min) => frames.min((u64::from(per_min) * clip.len_ms).div_ceil(60_000).clamp(1, u64::from(u32::MAX)) as u32),
+            None => frames,
+        };
         Ok(Budget { frames, width, height, frame_tokens, audio_ms })
     }
 }
@@ -832,7 +896,10 @@ fn planned(
     let clip = Clip { len_ms: end - start, width: probe.width, height: probe.height, has_audio: probe.has_audio };
     let budget = Budget::from_limits(model, limits, prefs, clip, reserved, audio_ok).map_err(Refusal::into_error)?;
     let scenes = scenes()?;
-    let times = plan_frames(prefs.mode, (start, end), budget.frames, &scenes);
+    // Never after the last decodable frame: a seek there finds nothing.
+    let last = probe.last_frame_ms().max(start);
+    let times = plan_frames(prefs.mode, (start, end), budget.frames, &scenes).into_iter().map(|t| t.min(last)).collect();
+    let times = tidy(times, start, end);
     Ok((start, end, budget, times))
 }
 
@@ -954,7 +1021,9 @@ pub fn extract(name: &str, source: &dyn FrameSource, req: &FrameRequest) -> Resu
     let (w, h) = fit(probe.width, probe.height, req.max_edge);
     let mut frames = Vec::new();
     let mut total = 0u64;
-    for t in plan_frames(req.mode, (start, end), req.count, &scenes) {
+    let last = probe.last_frame_ms().max(start);
+    let times = tidy(plan_frames(req.mode, (start, end), req.count, &scenes).into_iter().map(|t| t.min(last)).collect(), start, end);
+    for t in times {
         let f = source.frame_at(t, w, h)?;
         if f.bytes.len() > crate::attach::MAX_IMAGE_BYTES {
             return Err(bad(format!("a frame of {name} is over {} KiB; ask for a smaller max_edge", crate::attach::MAX_IMAGE_BYTES / 1024)));
@@ -988,6 +1057,10 @@ impl FrameSource for FakeSource {
     }
 
     fn frame_at(&self, at_ms: u64, width: u32, height: u32) -> Result<Frame> {
+        // Like ffmpeg: nothing after the last frame.
+        if at_ms > self.probe.last_frame_ms() {
+            return Err(no_frame("the fake clip", at_ms));
+        }
         let mut bytes = vec![0xFF, 0xD8, 0xFF];
         bytes.extend(format!("{at_ms}@{width}x{height}").into_bytes());
         Ok(Frame { mime: "image/jpeg".into(), bytes })
@@ -1202,9 +1275,19 @@ impl FrameSource for FfmpegCli {
         c.arg(self.input());
         c.args(["-an", "-sn", "-dn", "-map_metadata", "-1", "-frames:v", "1", "-vf", &format!("scale={width}:{height}")]);
         c.args(["-c:v", "mjpeg", "-q:v", JPEG_Q, "-f", "image2pipe", "pipe:1"]);
-        let bytes = run_limited(c, self.timeout)?;
+        let name = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "the clip".into());
+        let bytes = match run_limited(c, self.timeout) {
+            Ok(b) => b,
+            // ffmpeg's own words here are about its encoder (mjpeg "Non full-range YUV…") when
+            // the seek found no frame; say what happened instead.
+            Err(e) if e.message.starts_with("the clip can't be read as a video") => {
+                tracing::debug!("ffmpeg at {at_ms} ms: {}", e.message);
+                return Err(no_frame(&name, at_ms));
+            }
+            Err(e) => return Err(e),
+        };
         if !bytes.starts_with(&[0xFF, 0xD8]) {
-            return Err(bad(format!("no frame at {}", label(at_ms))));
+            return Err(no_frame(&name, at_ms));
         }
         Ok(Frame { mime: "image/jpeg".into(), bytes })
     }
@@ -1774,6 +1857,122 @@ mod tests {
         assert!(view.chip().starts_with("video ready (context 8192, image_tokens 256, max_images 4 · yours: "), "{}", view.chip());
     }
 
+    /// qwen3-vl-8b on Ymir 0.24: reads video (vision false), reports its context and video limits
+    /// but no image cost. Its frames are sized from the video limits instead of refusing.
+    #[test]
+    fn a_video_model_without_an_image_cost_is_sized_from_its_video_limits() {
+        let video_limits = MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120);
+        let reported = ModelLimits::new(Some(32_768), video_limits);
+        assert_eq!(reported.missing(), ["image cost"]);
+
+        let sized = reported.for_video_model(true);
+        assert!(sized.missing().is_empty(), "{sized:?}");
+        assert_eq!(sized.media.image_tokens, Some(VIDEO_FRAME_TOKENS));
+        assert_eq!(sized.media.image_edge, Some(VIDEO_FRAME_EDGE));
+        assert_eq!(sized.media.max_images, Some(120), "120 a minute over 60 s");
+        assert_eq!(sized.media.video_max_seconds, Some(60), "the rest as reported");
+
+        // Not for a model that doesn't read video, one with no video limits, or a known cost.
+        assert_eq!(reported.for_video_model(false), reported);
+        let bare = ModelLimits::new(Some(32_768), MediaLimits::new());
+        assert_eq!(bare.for_video_model(true), bare);
+        let costed = ModelLimits::new(Some(32_768), video_limits.with_image_tokens(64).with_max_images(8));
+        assert_eq!(costed.for_video_model(true), costed);
+        // A smaller edge or frame count the model reports or the user sets is kept.
+        let tight = ModelLimits::new(Some(32_768), video_limits.with_image_edge(256).with_max_images(10)).for_video_model(true);
+        assert_eq!((tight.media.image_edge, tight.media.max_images), (Some(256), Some(10)));
+
+        // The chip is ready and says the frame cost is an estimate; a clip plans frames.
+        let view = LimitsView::new("qwen3-vl-8b", reported, ModelLimits::default()).with_video(true);
+        assert!(view.ready() && view.estimated(), "{view:?}");
+        assert!(view.chip().contains("frame cost estimated") && view.chip().contains("whole clips up to 60 s"), "{}", view.chip());
+        assert!(!LimitsView::new("qwen3-vl-8b", reported, ModelLimits::default()).ready(), "without video it still needs a cost");
+        let src = FakeSource::new(4_000, false);
+        let s = sample("clip.mp4", &src, "qwen3-vl-8b", &sized, &VideoPrefs::default(), 100, false).unwrap();
+        assert!(!s.frames.is_empty() && s.frames.len() <= 120, "{}", s.summary);
+    }
+
+    /// The 4 s clip from the qwen3-vl-8b run (24 fps, 640x360, last frame at 3.958 s): Bragi 0.19.0
+    /// planned 94 frames from the context budget and the last at 3.978 s, after the last frame,
+    /// so ffmpeg found nothing and the attach failed. Now the frames stop at the last frame and
+    /// follow the model's frames per minute (120 a minute: 8 frames).
+    #[test]
+    fn a_four_second_clip_is_planned_inside_its_frames_and_the_models_rate() {
+        let mut src = FakeSource::new(4_000, false);
+        src.probe = Probe { duration_ms: 4_000, width: 640, height: 360, fps: Some(24.0), has_audio: false };
+        assert_eq!(src.probe.last_frame_ms(), 3_958);
+        let qwen = ModelLimits::new(
+            Some(32_768),
+            MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120),
+        )
+        .for_video_model(true);
+        let s = sample("weirdnet-test.mp4", &src, "qwen3-vl-8b", &qwen, &VideoPrefs::default(), 100, false).unwrap();
+        assert_eq!(s.frames.len(), 8, "120 a minute over 4 s: {}", s.summary);
+        assert!(s.frames.iter().all(|f| f.at_ms <= 3_958), "{:?}", s.frames.iter().map(|f| f.at_ms).collect::<Vec<_>>());
+        assert_eq!(s.summary, "Video \"weirdnet-test.mp4\", 00:04, 8 frames sampled, no sound.");
+
+        // Without a rate, the context budget and max_images still bound it, and the frames still
+        // stop at the last one (the dense plan reaches past it without the clamp).
+        let dense = ModelLimits::new(Some(32_768), MediaLimits::new().with_image_tokens(64).with_max_images(200));
+        let s = sample("weirdnet-test.mp4", &src, "m", &dense, &VideoPrefs::default(), 100, false).unwrap();
+        assert!(s.frames.len() > 90, "{}", s.frames.len());
+        assert!(s.frames.iter().all(|f| f.at_ms <= 3_958));
+        let capped = ModelLimits::new(Some(32_768), MediaLimits::new().with_image_tokens(64).with_max_images(5).with_video_frames_per_minute(120));
+        assert_eq!(sample("c.mp4", &src, "m", &capped, &VideoPrefs::default(), 100, false).unwrap().frames.len(), 5, "max_images is lower");
+        let tight = ModelLimits::new(Some(2_000), MediaLimits::new().with_image_tokens(256).with_video_frames_per_minute(120));
+        assert_eq!(sample("c.mp4", &src, "m", &tight, &VideoPrefs::default(), 100, false).unwrap().frames.len(), 5, "the context is lower");
+
+        // The phone plan and the frame tool stop there too.
+        let plan = plan("weirdnet-test.mp4", &src.probe, "qwen3-vl-8b", &qwen, &VideoPrefs::default(), 100).unwrap();
+        assert!(plan.times_ms.len() == 8 && plan.times_ms.iter().all(|t| *t <= 3_958), "{:?}", plan.times_ms);
+        let (_, frames) = extract("weirdnet-test.mp4", &src, &FrameRequest::new(MAX_TOOL_FRAMES)).unwrap();
+        assert!(frames.iter().all(|f| f.at_ms <= 3_958));
+
+        // A seek that finds no frame says so, not ffmpeg's encoder message.
+        let e = src.frame_at(3_978, 448, 252).unwrap_err();
+        assert!(e.message.contains("returned no frame") && e.message.contains("[00:03.9]"), "{}", e.message);
+    }
+
+    /// Ymir 0.25 reports qwen3-vl-8b's own image cost (`preprocessor_config.json`: 32 px patches,
+    /// at most 16384 tokens per image) and marks it for images. Bragi's estimate for a video model
+    /// without a cost then steps aside: frames are sized by the patches, and the chip says nothing
+    /// about an estimate.
+    #[test]
+    fn a_reported_image_cost_wins_over_the_video_model_estimate() {
+        let video_limits = MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120);
+        let ymir_025 = ModelLimits::new(Some(32_768), video_limits.with_image_patch(32).with_image_tokens(16_384));
+        assert!(ymir_025.missing().is_empty());
+        assert_eq!(ymir_025.for_video_model(true), ymir_025, "nothing is estimated");
+        assert_eq!(ymir_025.media.image_cost(640, 360), Some(240), "20 x 12 patches of 32 px");
+        assert_eq!(ymir_025.media.image_cost(8192, 8192), Some(16_384), "capped at the reported most");
+        let view = LimitsView::new("qwen3-vl-8b", ymir_025, ModelLimits::default()).with_video(true);
+        assert!(view.ready() && !view.estimated(), "{view:?}");
+        assert!(!view.chip().contains("estimated"), "{}", view.chip());
+
+        // The 4 s clip: 8 frames (120 a minute), at the clip's own size (no edge reported), each
+        // costing the patches it has.
+        let mut src = FakeSource::new(4_000, false);
+        src.probe = Probe { duration_ms: 4_000, width: 640, height: 360, fps: Some(24.0), has_audio: false };
+        let s = sample("weirdnet-test.mp4", &src, "qwen3-vl-8b", &ymir_025, &VideoPrefs::default(), 100, false).unwrap();
+        assert_eq!(s.frames.len(), 8);
+        let first = STANDARD.decode(&s.frames[0].data).unwrap();
+        assert!(first.ends_with(b"@640x360"), "{}", String::from_utf8_lossy(&first));
+        let budget = Budget::from_limits(
+            "qwen3-vl-8b",
+            &ymir_025,
+            &VideoPrefs::default(),
+            Clip { len_ms: 4_000, width: 640, height: 360, has_audio: false },
+            100,
+            false,
+        )
+        .unwrap();
+        assert_eq!((budget.frame_tokens, budget.frames), (240, 8));
+        // A user override may still tighten the reported cost; the estimate never replaces it.
+        let user = ModelLimits::parse("image_edge=448").unwrap();
+        let tightened = ymir_025.with_override(&user).for_video_model(true);
+        assert_eq!((tightened.media.image_patch, tightened.media.image_edge, tightened.media.image_tokens), (Some(32), Some(448), Some(16_384)));
+    }
+
     /// Real ffmpeg against a clip made at test time (no fixture checked in); run with `--ignored`
     /// where ffmpeg is installed.
     #[test]
@@ -1805,6 +2004,40 @@ mod tests {
         let playlist = dir.path().join("list.mp4");
         std::fs::write(&playlist, format!("ffconcat version 1.0\nfile '{}'\n", clip.display())).unwrap();
         assert!(FfmpegCli::open(bin, &playlist).unwrap().probe().is_err());
+    }
+
+    /// Real ffmpeg on a 4 s, 24 fps, 640x360 H.264 clip like the qwen3-vl-8b run's: a seek past
+    /// the last frame says "no frame", and a qwen3-vl-like plan samples 8 frames that all decode.
+    /// Run with `--ignored` where ffmpeg is installed.
+    #[test]
+    #[ignore]
+    fn ffmpeg_samples_a_four_second_clip_up_to_its_last_frame() {
+        let Some(bin) = Ffmpeg::locate() else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("weirdnet-test.mp4");
+        let status = Command::new(&bin.ffmpeg)
+            .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:size=640x360:rate=24:duration=4"])
+            .args(["-f", "lavfi", "-i", "color=c=red:size=80x80:rate=24:duration=4"])
+            .args(["-filter_complex", "[0][1]overlay=x='40+t*120':y=140", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let src = FfmpegCli::open(bin, &clip).unwrap();
+        let p = src.probe().unwrap();
+        assert_eq!((p.duration_ms, p.last_frame_ms()), (4_000, 3_958), "{p:?}");
+        let e = src.frame_at(3_978, 448, 252).unwrap_err();
+        assert!(e.message.contains("returned no frame") && !e.message.contains("mjpeg"), "{}", e.message);
+        let qwen = ModelLimits::new(
+            Some(32_768),
+            MediaLimits::new().with_video_max_seconds(60).with_video_max_bytes(50_000_000).with_video_frames_per_minute(120),
+        )
+        .for_video_model(true);
+        let s = sample("weirdnet-test.mp4", &src, "qwen3-vl-8b", &qwen, &VideoPrefs::default(), 100, false).unwrap();
+        assert_eq!(s.frames.len(), 8, "{}", s.summary);
+        let dense = ModelLimits::new(Some(32_768), MediaLimits::new().with_image_tokens(64).with_max_images(200));
+        let s = sample("weirdnet-test.mp4", &src, "m", &dense, &VideoPrefs::default(), 100, false).unwrap();
+        assert!(s.frames.len() > 90 && s.frames.iter().all(|f| f.at_ms <= 3_958), "{}", s.frames.len());
     }
 
     // ---- Native video (V4) ----

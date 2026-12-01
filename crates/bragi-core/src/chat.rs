@@ -98,6 +98,9 @@ pub struct Streamed {
     pub text: String,
     pub reasoning: String,
     pub thinking_ms: Option<u64>,
+    /// The provider's own summary of the reasoning, when it sent one (an endpoint's
+    /// `reasoning_details` summary). Kept beside the whole reasoning, never instead of it.
+    pub reasoning_summary: Option<String>,
 }
 
 /// Turns pool events into coalesced [`ChatEvent`]s on `out`. The answer's offsets start at
@@ -121,6 +124,7 @@ pub async fn coalesce(
         at: offset,
         reasoning_at: reasoning_offset,
         thinking_since: None,
+        text_since_reasoning: false,
         // A continued answer is past any opening block.
         split: if offset > 0 { ThinkSplit::continuing() } else { ThinkSplit::new() },
     };
@@ -179,14 +183,22 @@ struct Coalescer {
     reasoning_at: u64,
     /// When the first reasoning arrived.
     thinking_since: Option<Instant>,
+    /// Answer text came after the last reasoning.
+    text_since_reasoning: bool,
     split: ThinkSplit,
 }
 
 impl Coalescer {
     fn piece(&mut self, p: Piece) {
         match p {
-            Piece::Reasoning(t) => {
+            Piece::Reasoning(mut t) => {
                 self.thinking_since.get_or_insert_with(Instant::now);
+                // Reasoning again after the answer started (models that interleave thinking and
+                // text blocks): a new paragraph, so the spells don't run together.
+                if self.text_since_reasoning && !self.done.reasoning.is_empty() && !t.starts_with('\n') {
+                    t.insert_str(0, if self.done.reasoning.ends_with('\n') { "\n" } else { "\n\n" });
+                }
+                self.text_since_reasoning = false;
                 self.done.reasoning.push_str(&t);
                 self.pending_reasoning.push_str(&t);
             }
@@ -195,6 +207,7 @@ impl Coalescer {
                     self.flush();
                     self.thought();
                 }
+                self.text_since_reasoning = true;
                 self.done.text.push_str(&t);
                 self.pending.push_str(&t);
             }
@@ -255,5 +268,37 @@ mod tests {
         }
         assert_eq!(shown, text);
         assert!(deltas <= 100usize.div_ceil(COALESCE_PIECES) + 1, "{deltas} deltas");
+    }
+
+    /// Thousands of reasoning pieces: the live events and the kept reasoning are the same whole
+    /// text, and reasoning that comes back after the answer started (models that interleave
+    /// thinking and text blocks) is kept too, as a new paragraph.
+    #[tokio::test]
+    async fn long_and_interleaved_reasoning_is_kept_whole() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (out, mut events) = mpsc::unbounded_channel();
+        let mut want = String::new();
+        for i in 0..5000 {
+            let p = format!("step {i} é; ");
+            want.push_str(&p);
+            tx.send(PoolEvent::Reasoning(p)).unwrap();
+        }
+        tx.send(PoolEvent::Text("Partly: ".into())).unwrap();
+        tx.send(PoolEvent::Reasoning("one more check".into())).unwrap();
+        tx.send(PoolEvent::Text("done.".into())).unwrap();
+        drop(tx);
+        let done = coalesce(rx, out, 0, 3).await;
+        want.push_str("\n\none more check");
+        assert_eq!(done.reasoning, want);
+        assert_eq!(done.text, "Partly: done.");
+        let (mut live, mut next) = (String::new(), 3u64);
+        while let Ok(ev) = events.try_recv() {
+            if let ChatEvent::Reasoning { offset, text } = ev {
+                assert_eq!(offset, next, "reasoning offsets continue what was shown");
+                next += text.chars().count() as u64;
+                live.push_str(&text);
+            }
+        }
+        assert_eq!(live, want, "what streamed is what is kept");
     }
 }

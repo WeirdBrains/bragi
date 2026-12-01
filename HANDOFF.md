@@ -2,28 +2,113 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
-## 2026-11-27 17:20 EST: voice to text and text to voice through Ymir (merged `feature/ymir-vtt-ttv`)
+## 2026-11-29 14:40 EST: v0.19.1 published, signed and on TAUR; live video check passes without max_frames
 
-Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in". Built on weirdnet-agent 0.5.11, weirdnet-backends 0.4.10 and weirdnet-openai 0.2.5 (Ymir's speech contract). It goes out with the next release.
+[v0.19.1](https://github.com/WeirdBrains/bragi/releases/tag/v0.19.1) (`release: v0.19.1`, 85815ec, tag `v0.19.1`, cut on main 72d5598) fixes `/v1/code/chat` frame planning. Frame times stop at the clip's last decodable frame, and frames are capped at the model's frames per minute times the clip length (still within `max_images` and the context). 0.19.0 planned 94 frames for a 4 s clip, and the last one fell after the last frame. When ffmpeg returns no frame, the error now says so ("ffmpeg returned no frame of NAME at [mm:ss.d]") instead of an mjpeg encoder message. Regression tests use a 4 s, 24 fps clip (core and serve, plus an ignored real-ffmpeg test). A further test checks that a reported image cost wins over the estimate for a video model (Ymir 0.25 reports Qwen3-VL's 32 px patches and at most 16384 tokens per image), and the chip then doesn't say "frame cost estimated". fmt, clippy `-D warnings` and `cargo test --workspace` passed in the cut. Platforms passed on both branches before their `--no-ff` merges. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46294716618) passed. All 41 files were scanned: they hold only the public packager address, with no host paths or tokens. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with `E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42` (each gave "Good signature", and the key stayed there). The release has 48 files, and `assets 0.19.1` passed. bragi-bin, Nix `release.json` and the site are at 0.19.1 (6968a46; Nix and Pages are green). TAUR has bragi-bin 0.19.1-1 (dry run first), and the signing machine runs it.
+
+Live check (bragi serve 0.19.1, qwen3-vl-8b on m2, the 4 s WEIRDNET clip): `/v1/code/chat` with `video.path` and no `max_frames` returned 200. It sent 8 frames ([00:00.2] to [00:03.7]) and the whole clip, using 993 prompt tokens. `/v1/chat/completions` with a `video_url` part returned 200 (964 prompt tokens). Both answers got the black background, the left-to-right motion and the text at the top center. Both called the red square a rectangle, invented a textured right half, and read the text as "WEIR DNET". Those are the model's limits, not Bragi's. m2's Ymir doesn't report the image cost yet, so the estimate was used.
+
+**Next:** once m2 runs Ymir 0.25, check that the chip there no longer says "frame cost estimated".
+
+## 2026-11-29 11:40 EST: v0.19.0 published, signed and on TAUR
+
+[v0.19.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.19.0) (`release: v0.19.0`, a62642b, tag `v0.19.0`, cut on main 023a73f, the `feat/full-thinking` merge): the whole thinking in every shell, `/v1/chat/completions` media parts, and frames sized for a video model with no image cost. The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed. Platforms (desktop on Windows and macOS, and iOS) passed on the branch before the merge. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46279652463) passed on every job on the first run. All 41 files were downloaded and scanned: only GitHub runner paths and the `/home/user` placeholders, and no host names or personal paths. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`). Each gave "Good signature", and the key never left the machine. The release has 48 files (41, `SHA256SUMS` and 6 signatures), and `assets 0.19.0` passed. bragi-bin's PKGBUILD/.SRCINFO, Nix `release.json` and the site's `latestVersion`/`latestDate` are at 0.19.0. TAUR has bragi-bin 0.19.0-1 (dry run first).
+
+**Next:** a live check of a clip against qwen3-vl-8b through `bragi serve` 0.19.0 (both `/v1/code/chat` and `/v1/chat/completions`). Ymir 0.25.0 will report the real image cost.
+
+## 2026-11-29 10:50 EST: the whole thinking in every shell, and two video fixes (merged `feat/full-thinking`)
+
+The thinking was never cut: Ymir and the Weirdnet crates stream the whole `reasoning_content`, and Bragi 0.18 already kept all of it. But once the answer started, every shell folded it to "Thought for Ns" with nothing else, and a long thought drew as one block. So it looked like only a summary was left, and opening a long one was slow. Now the folded line adds a one-line headline (the provider's reasoning summary if there is one, else the thinking's first line), and opening it shows all of the thinking a page at a time (`think::pages`, 4 KiB pages cut at blank lines outside code fences). The desktop shows the first 3 pages in a 480 px scrolling box with "Show more"/"Show all", and parses each page once. The phone uses a lazily built list in a 420 px box. The terminal caches wrapped pages. Three real bugs are fixed too: an endpoint continuation overwrote the thinking already shown (its reasoning offset was 0); thinking that resumed after answer text or a tool call ran into the previous paragraph; and OpenRouter `reasoning_details` summaries were dropped. They are now kept as `reasoning_summary` beside the whole reasoning: an optional field in history and sync, which older records read without.
+
+From the video run: `bragi serve`'s `/v1/chat/completions` now passes `image_url`, `input_audio` and `video_url` parts to the model (before, it kept only the text). A video model that reports its video limits but no image cost (qwen3-vl-8b on Ymir 0.24) now gets frames sized from those limits instead of a 400: 448 px frames counted at 256 tokens, and at most its frames per minute over its longest clip. The chip says "frame cost estimated". A clip that goes whole now needs a model that reads video, not images, and the catalog counts a model's video input.
+
+Tests: a 5000-piece interleaved stream kept whole; a 40 KB thinking kept whole through a core restart, with its headline and pages joining back to the text; provider summaries from an endpoint; the terminal's headline and Ctrl-K unfold; the phone scenario (headline, lazy pages); the desktop scenario (`scripts/desktop-scenario.sh`, Xvfb) with the long thought folded, opened and shown in full; `openai_content`; a video model sized from its video limits; and `/v1/chat/completions` with image and video parts. `cargo fmt`, clippy `-D warnings`, `cargo test --workspace`, `flutter analyze` and `flutter test` passed. No live check against qwen3-vl-8b was run.
+
+**Next:** release v0.19.0.
+
+## 2026-11-29 09:28 EST: Kokoro speech through Ymir worked after alien-blue got the inference role
+
+Michael added the inference role on alien-blue and restarted ymird 0.24.0 (roles are now model, inference, and app). The pool catalog lists `kokoro-82m` as purpose `speak` (`ymirctl status`, `ymirctl models`, and `GET /v1/models` `weirdnet.purpose`). After the restart Kokoro was unloaded; `ymirctl load` refuses speakers (`use /v1/audio/speech (or ymirctl speak)`). `ymirctl speak -m kokoro-82m --voice af_heart` loaded it and wrote a valid WAV (PCM s16le, mono, 24 kHz, 3.025 s).
+
+`bragi serve` 0.18.0 was started on `127.0.0.1:4877` (already-linked "Bragi on alien-blue") and then stopped. Bragi 0.18.0 has no `/v1/audio/speech` of its own; it lists `kokoro-82m` as warm. `POST http://127.0.0.1:8484/v1/audio/speech` (same model, voice, and the earlier chat reply) also returned a valid 3.025 s WAV. Files: `/workspace/bragi-speech-run/ymirctl-speak.wav` and `bragi-path-speech.wav`. No other pool model was loaded, unloaded, or moved. Video was not run (still needs approval). Kokoro was left loaded.
+
+**Next:** video still waits on a vLLM model with `video = true` and Michael's OK.
+
+## 2026-11-29 09:12 EST: Bragi chat through Ymir ran; Kokoro is loaded, but pool speech routing still fails
+
+The pool is on [Ymir v0.24.0](https://github.com/WeirdBrains/ymir/tree/v0.24.0). Kokoro 82M (`kokoro-82m`, Apache 2.0, llama.cpp) was pulled with `ymirctl models pull kokoro-82m --register` into this node's model store (a catalog pull cannot be aimed at another node without dropping `role = "speak"` and the projector), then loaded here. `ymirctl status` shows it ready as a speaker (54 voices, 2 languages, 24 kHz). Other models were left as they were.
+
+A short Bragi chat went through the already-linked terminal (`bragi serve` 0.18.0, `POST /v1/chat/completions`) to the already-warm chat model `gemma4-e4b`. The reply was: "Hello! Bragi is for learning about anything."
+
+Speaking that reply with `ymirctl speak --model kokoro-82m` and with `POST /v1/audio/speech` both failed: the merged pool catalog lists `kokoro-82m` as purpose `chat` (warm), so routing refuses it (`route_speak` wants catalog purpose `speak`). Reloading only Kokoro did not change the catalog. `ymirctl nodes` still lists only this node (this box runs the model and app roles, not inference). No audio file was written.
+
+No already-loaded model is video-capable: every model in the merged catalog has `inputs.video = false`, including the warm `gemma4-e4b` (it does take vision and audio). No video model was added.
+
+**Next:** get the pool catalog to publish `kokoro-82m` with purpose `speak` (the local model node already does), then retry `ymirctl speak` or `/v1/audio/speech` and save the audio.
+
+## 2026-11-29 07:55 EST: video and speech run still not done; Ymir 0.23.0 has no speech-out or native video
+
+The latest published Ymir is now running (0.23.0, [ymir-bin 0.23.0-1](https://pkg.taur.weirdbrains.com)). The other pool nodes are linked and connected on Weirdnet, but they still do not appear in `ymirctl nodes` (only this node). The merged catalog still has no speaker and no model with `inputs.video`.
+
+Speech out (`role = "speak"`, `POST /v1/audio/speech`, `ymirctl speak`, `ymirctl models catalog` and `ymirctl models pull kokoro-82m`) and native video (`video = true` on a vLLM `[[model.local]]`) are in [Ymir v0.24.0](https://github.com/WeirdBrains/ymir/tree/v0.24.0) (tagged at 052cb79, not yet a GitHub or TAUR release). On 0.23.0, `role = "speak"` is not a supported model role, and the loopback bridge has no `/v1/audio/speech`. No model was pulled, registered or loaded, and no other model was changed.
+
+Once v0.24.0 is published and the pool is on it, the speaker to add is Kokoro 82M (`kokoro-82m`, Apache 2.0, llama.cpp, the smallest of the four catalog speakers; `ymirctl models pull kokoro-82m --register --load`). Native video needs a vLLM model with `video = true` and reported `video_max_seconds`, `video_max_bytes` and `video_frames_per_minute` (llama.cpp and MLX cannot set it). The documented example is `qwen3-vl-8b`.
+
+**Next:** publish Ymir v0.24.0, upgrade the pool, add Kokoro 82M, then retry the run.
+
+## 2026-11-29 07:45 EST: pool check after v0.18.0 (video and speech run not done)
+
+From the node used for the run, `ymirctl` (0.20.0, same as the running ymird) shows the other pool nodes linked and connected on Weirdnet. They do not appear in `ymirctl nodes` (only this node). The merged catalog has no visible video or speaker model (`gemma4-e4b` is ready somewhere; the rest are on disk). The real video and speech run needs ymird 0.23.0+ with weirdnet-backends 0.4.10+, a vLLM model with `video = true`, and a speaker; this node was still on 0.20.0. No link was added, and nothing was loaded, revoked or edited.
+
+## 2026-11-29 07:45 EST: v0.18.0 published, signed and on TAUR
+
+[v0.18.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) (`release: v0.18.0`, 18a7f76, tag `v0.18.0`, app `0.18.0+23`): the [GitHub release](https://github.com/WeirdBrains/bragi/releases/tag/v0.18.0) is published, not a draft. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with the WeirdBrains Muninn packages key (`E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42`; each "Good signature"; the key never left the machine) and the `.sig` files uploaded. `weirdnet_release.py github 0.18.0` and `assets 0.18.0` ok: 48 files (41 release files, `SHA256SUMS`, 6 detached signatures). This branch sets bragi-bin's PKGBUILD/.SRCINFO (`taur-srcinfo`, `taur-check` ready), Nix `release.json` and the site's `latestVersion`/`latestDate` to 0.18.0. TAUR bragi-bin 0.18.0-1 (dry-run first). The real Ymir video and speech run is next, once the pool is reachable.
+
+**Next:** the real Ymir video and speech run (a video model through Ymir, and `/v1/audio/speech` directly, since Bragi has no speech-out).
+
+## 2026-11-28 09:35 EST: v0.18.0 cut and built; publishing waits on package signing
+
+`release: v0.18.0` (`18a7f76`, tag `v0.18.0`, cut on main `1a3215e`, app `0.18.0+23`): Ymir server links are cert-only by default (`--full-identity` opts out), macOS is Apple Silicon only, weirdnet-agent 0.5.11, backends 0.4.11, model 0.5.5. The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed; main's Pages run was green on `1a3215e`, and Editor extension is green on the tag. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46148602674) passed on every job on the first run (Linux x86_64 and ARM64, macOS Apple Silicon with no Intel slice, Windows x86_64 and ARM64, Android, iOS). The 41 files were downloaded and scanned: no host names, home paths or names beyond the placeholders (`/home/user`, `/Users/user`); the only runner path is GPUI's embedded `shaders.metallib` build path in the macOS binary, as in earlier releases.
+
+**Still to do (needs the signing machine):** the six Arch `.pkg.tar.zst` files must be gpg-signed on alien-blue (key in [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md); the key never leaves it) and their `.sig` uploaded, which the release script requires before `github`; the machine was offline for an OS upgrade when this was cut. Then: `weirdnet_release.py github 0.18.0`, `assets 0.18.0`, the bragi-bin PKGBUILD and `.SRCINFO` at 0.18.0, `packaging/nix/release.json`, `taur 0.18.0` (dry run first), and the site's `latestVersion` (so the download page doesn't link to files that don't exist yet). The downloaded files are kept on the dev box in `bragi-release-0.18.0/` beside the checkout (not `dist/`).
+
+**Next:** finish the release when alien-blue is back.
+
+## 2026-11-28 10:15 EST: Weirdnet pins bumped (merged `chore/bump-pins`)
+
+weirdnet-agent 0.5.10 → **0.5.11**, weirdnet-backends 0.4.8 → **0.4.11** (0.4.11 was published during the work; it is the placement-lease fencing release for Ymir's M6), weirdnet-model 0.5.4 → **0.5.5**. Bragi has no dependency on weirdnet-openai (the Ymir bridge's `/v1/models` is parsed by `bragi-core/src/openai.rs`, which already reads the `weirdnet.video` and `weirdnet.inputs.video` that weirdnet-openai 0.2.5 reports), so there is nothing to bump there; the video design note and a doc comment say so. weirdnet-sync 0.8.5, weirdnet-net =0.8.3, device-link 0.4.2 and themes 0.2.0 were already current. No Rust or Dart source changed.
+
+**Checks** (box, debug info off to keep the build small): `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -D warnings`, `cargo test -q --locked --workspace` (all green), the real Ymir e2e again in both modes (cert-only default and `BRAGI_E2E_FULL_IDENTITY=1`) against Ymir main's `ymird`/`ymirctl`, `flutter analyze` and `flutter test --dart-define=BRAGI_DEMO=true` against the bridge built from the branch, file by file (all 9 files passed; one all-in-one run hung with no output until it was killed, the known `settings_test.dart` flake, and it passed alone).
+
+**The real Ymir video and speech run: not done.** It needs a Ymir pool with a vLLM model that reads video (`video = true`, vLLM only) and a speaker model, and a Bragi device the owner has linked to it (`ymirctl pool add`, then revoked after). Those nodes are on the owner's machines, on a private network the dev box can't reach, and the machine that links devices was offline for an OS upgrade. Bragi itself has no speech-out feature yet (only Ymir's bridge and `weirdnet-agent`'s `Pool::speak` do), so the speech half would call Ymir's `/v1/audio/speech` or `Pool::speak` directly. What the run needs: (1) a reachable Ymir node with a video model and a speaker, on ymird 0.23.0+ with weirdnet-backends 0.4.10+; (2) a throwaway link for a headless Bragi (like `examples/b7_real_node.rs`), revoked afterwards; (3) a short clip within the model's reported limits. Until then the whole-clip path is covered by `tests/native_video.rs` (demo node and mock bridge) only.
+
+**Next:** run it when a node is reachable; release.
+
+## 2026-11-28 09:30 EST: macOS is Apple Silicon only (merged `chore/macos-apple-silicon-only`)
+
+The shared [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md) (2026-11-27) drops Intel and universal macOS at each project's next release, and weirdnet-project-helpers 0.4.2's `validate` refuses them. Done for Bragi:
+- [release.yml](.github/workflows/release.yml): the macOS job builds `aarch64-apple-darwin` only (one ffmpeg, no `lipo` join), checks the on-device engine, Metal and runner paths on that binary, and uploads `bragi-macos-aarch64`.
+- [scripts/dist-macos.sh](scripts/dist-macos.sh) makes `bragi-VERSION-aarch64-apple-darwin.zip`, `.dmg` and `.tar.gz` (was `universal`); [release.toml](release.toml) lists `aarch64` and those assets; the site's download page says "Apple silicon"; [docs/RELEASES.md](docs/RELEASES.md), the video design note, `build-ffmpeg.sh` and the CHANGELOG (Removed) match. Earlier releases keep their universal files.
+- Checks: `weirdnet_release.py validate` ok (helpers 0.4.2), `check_links.py` ok, `bash -n` on the script. No Rust or Dart changed. The macOS job itself runs only on the next release tag (not run here).
+
+**Next:** the pin bumps, then the release (its macOS job is the first one without Intel).
+
+## 2026-11-28 08:45 EST: cert-only is the default for Ymir server links (merged `feat/cert-only-default`)
+
+m3talsmith approved this on 11-24: linking a Ymir server is cert-only by default, with an explicit full-identity opt-out. The branch (started 11-24 as WIP `0a5768f`) is finished and has `origin/main` merged in (a merge commit, no rebase; one conflict in `crates/bragi-tui/src/cli.rs`, where the new `wake` command and the `--full-identity` link arguments both landed).
 
 **What:**
-- [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock): weirdnet-agent 0.5.11, weirdnet-backends 0.4.10, weirdnet-model 0.5.5; weirdnet-openai 0.2.5 as a bragi-core dev-dependency (with multer, its multipart parser), test-only.
-- [crates/bragi-core/src/voice.rs](crates/bragi-core/src/voice.rs): the view of the speech models (`VoiceView`, `VoiceModel`, `SpeechInfo` from `SpeechProfile`), `VoicePrefs` (`k=v` parsing), `TranscribeOptions`/`TranscriptView`, `SpeakOptions`/`Spoken`, `speakable` (answer only, Markdown to plain text, code blocks left out), `split_for_speech` and `join_wavs` for texts over the input limit, the `/v1/models` and transcript parsers, a small multipart encoder/decoder (no new HTTP features), `open_externally`.
-- [voice_core.rs](crates/bragi-core/src/voice_core.rs): `Core::{voice_view, transcribe, transcribe_file, transcribe_attachment, transcribe_chat_file, speak, speak_message, save_speech, voice_prefs, set_voice_prefs}`; pool or endpoint by target, a chat's file or message at its session's target. [catalog.rs](crates/bragi-core/src/catalog.rs) merges `transcribers`/`speakers` across nodes (profile: what every copy covers); [openai.rs](crates/bragi-core/src/openai.rs) the endpoint audio calls; [demo.rs](crates/bragi-core/src/demo.rs) a fake `whisper-large-v3-turbo` and `kokoro-82m` (voices `af_heart`, `am_michael`).
-- Desktop ([view/voice.rs](crates/bragi-desktop/src/view/voice.rs)): Read aloud beside Copy (the deck and player the audio cards use), To text on sound chips and audio cards; the `--scenario` run gained the steps.
-- Terminal app ([app/voice.rs](crates/bragi-tui/src/app/voice.rs)): `/transcribe`, `/speak`, `/listen`, `/voices`, `/voice`, in the help.
-- MCP ([voice.rs](crates/bragi-mcp/src/voice.rs)): `bragi_voices_list`, `bragi_transcribe`, `bragi_speak`; the server instructions mention them.
-- `bragi serve` ([voice.rs](crates/bragi-serve/src/voice.rs)): `/v1/voices`, `/v1/audio/transcriptions`, `/v1/audio/speech`, OpenAI-shaped.
+- [bragi-core](crates/bragi-core/src/core.rs): `is_server_link(code)`; `pair_accept_confirm` links a Ymir server's code (`weirdnet-ymir://link/…`) cert-only as an inference node, in every front end (desktop, mobile bridge, MCP, serve). `pair_accept_confirm_full` is the opt-out; `pair_accept_confirm_server(role)` picks `model`; `pairing_is_server()` tells a shell which one it is about to do.
+- [bragi-tui](crates/bragi-tui/src/cli.rs): `link CODE` follows the default; `--server model|inference` picks the role; `--full-identity` sends the seed (conflicts with `--server`, needs a code). A failed cert-only link says a Ymir older than 0.8.0 can't take one. Parser tests cover the new flags and conflicts.
+- [scripts/ymir-link-e2e.sh](scripts/ymir-link-e2e.sh) and its example: the default run is now cert-only (node2 `pool link --cert-only`, no `seed`, a `credential.json`); `BRAGI_E2E_FULL_IDENTITY=1` runs the opt-out (node2 holds the seed). `BRAGI_E2E_CERT_ONLY` is gone.
+- Docs: README, the site's [Getting started](https://bragi.weirdbrains.com/docs/started/) page (the default and the opt-out), CHANGELOG (Changed).
+- `scripts/weirdnet_release.py` vendored at weirdnet-project-helpers 0.4.2 (`helpers = "0.4.2"`). Its `validate` now refuses the universal macOS build: that comes out with the macOS Apple Silicon change on the next branch.
 
-**Checks:** see the commit; `cargo fmt --check`, the four `cargo clippy -D warnings` runs and `cargo test --locked --workspace` (new: `bragi-core/tests/voice.rs` 4 (the pool, no voice models, the real weirdnet-openai bridge over an in-memory pool, a plain OpenAI-like server), 8 voice unit tests, the terminal app's scripted voice test, `bragi-mcp/tests/voice.rs`, `bragi-serve/tests/voice.rs`). `app/` and the bridge are unchanged, so Flutter was not run; `site/` and `roadmap.toml` are unchanged.
+**Checks** (box, `CARGO_TARGET_DIR` outside the checkout): `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test -q --locked --workspace` (all suites green, the core suite 220 passed, 4 ignored), `flutter analyze` (no issues) and `flutter test --dart-define=BRAGI_DEMO=true` against the bridge built from the branch (all passed). The real e2e against Ymir main's (af893ee) `ymird`/`ymirctl`: **passed both ways**, cert-only (default) and `BRAGI_E2E_FULL_IDENTITY=1`.
 
-**Left:**
-- The Flutter app (and the bridge API it would call) has no voice yet: next is `voice_view`/`transcribe`/`speak` in `bragi-bridge`, codegen, and Read aloud / To text in [chat_screen.dart](app/lib/src/chat_screen.dart) with the Dart mocks.
-- No real model run: everything here ran against the demo's fakes and the weirdnet-openai bridge over a fake pool. Next on a Ymir node with a Whisper and a Kokoro (or other) backend: check the profile Bragi shows, a long answer spoken in pieces, a non-WAV format, and an endpoint on a Ymir bridge.
-- Streaming speech (`stream_format`), voice design and cloning (`weirdnet.design`, `ref_audio`) and recording from the microphone are not exposed.
-- Ymir's [DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md) Bragi status is for Ymir's owner to update.
+**Not done:** the desktop (GPUI) and Flutter link dialogs don't say "cert-only" for a server code or offer the opt-out (they get the cert-only default from core; the opt-out is terminal-only). Ymir's DESIGN B-section note is updated on a Ymir branch.
 
-**Next:** voice in the Flutter app, then a live run through Ymir.
+**Next:** macOS Apple Silicon only, then the pin bumps (agent 0.5.11, backends 0.4.10/0.4.11, model 0.5.5, openai 0.2.5), then a release.
 
 ## 2026-11-27 14:55 EST: native video V4, the whole clip to a model that reads video (merged `feature/native-video-v4`)
 
@@ -596,7 +681,7 @@ Ymir's model-upload plan, U4, desktop (GPUI) first, on Ymir 0.12.0's upload. Mic
 
 **Next:** merge, release, then `/ymir/rollouts/1` in Ymir and a rollout section in the dialog; the Flutter dialog.
 
-## 2026-11-24 13:25 EST: cert-only default for Ymir server links (in progress, branch `feat/cert-only-default`)
+## 2026-11-24 13:25 EST: cert-only default for Ymir server links (in progress, branch `feat/cert-only-default`; finished 2026-11-28, see the entry at the top)
 
 Michael approved: linking a Ymir server is cert-only by default, with an explicit opt-out for the full-identity link.
 

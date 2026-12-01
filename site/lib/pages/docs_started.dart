@@ -42,11 +42,16 @@ dials it at once and remembers it.</p>
 <p><strong>The other device shows the code:</strong> a linked Bragi can admit a new Ymir node. Run
 <code>ymirctl pool link</code> on the node, open the <code>weirdnet-ymir://link/…</code> code in Bragi, compare the six
 digits, and confirm on both. Bragi reads Ymir's codes as well as its own.</p>
-<p><strong>A server without your identity seed:</strong> to link a Ymir server so it never holds your identity seed, run
-<code>ymirctl pool link --cert-only</code> on it and, in the terminal app, <code>bragi-tui link 'weirdnet-ymir://link/…'
---server inference</code> (or <code>--server model</code> for a node that only runs models). The server gets a certificate
-and a signed grant for that role; it serves and syncs as usual but cannot link or revoke devices, and revoking it later
-never means a new identity. It needs a Ymir with cert-only links; an older one fails the link and keeps nothing.</p>
+<p><strong>A server without your identity seed (the default):</strong> a Ymir server's code links cert-only. Run
+<code>ymirctl pool link</code> (or <code>ymirctl pool link --cert-only</code>, which accepts nothing else) on it and open
+the code in Bragi, in any app or in the terminal app: <code>bragi-tui link 'weirdnet-ymir://link/…'</code>. Add
+<code>--server model</code> for a node that only runs models; without it the server links as an inference node. The server
+gets a certificate and a signed grant for that role; it serves and syncs as usual but cannot link or revoke devices, and
+revoking it later never means a new identity. It needs a Ymir with cert-only links (0.8.0 or newer); an older one fails the
+link and keeps nothing.</p>
+<p><strong>The opt-out:</strong> a server that must link devices itself needs your identity seed. In the terminal app,
+add <code>--full-identity</code>: <code>bragi-tui link 'weirdnet-ymir://link/…' --full-identity</code>. Only do this for a
+server you fully trust, because it can then act as you.</p>
 <p>An inference server linked this way reads your conversations with a key for them alone. Chats written before the link
 move to that key on the next sync pass with every device reached, and back again once no such server is left. Every
 device that shares chats with it needs Bragi 0.14.0 or newer (older ones can't open them).</p>

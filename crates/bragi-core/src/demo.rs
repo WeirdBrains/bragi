@@ -292,8 +292,28 @@ pub const THINK_PROMPT: &str = "Think it through:";
 /// its text (Qwen3 served without a reasoning parser).
 pub const THINK_INLINE_PROMPT: &str = "Think inline:";
 
+/// A prompt that starts with this makes the demo model reason at length (about 40 KB in many
+/// paragraphs, a list and a code block), the way a big reasoning model does on a hard question.
+pub const THINK_LONG_PROMPT: &str = "Think at length:";
+
+/// The demo model's long reasoning (see [`THINK_LONG_PROMPT`]).
+pub fn long_reasoning() -> String {
+    let mut r = String::from("Here's a thinking process for the long question:\n\n");
+    for i in 1..=400 {
+        r.push_str(&format!("{i}.  **Step {i}:** check divisor {} of the number, note what is left (é, 中) and move on.\n", i * 2 + 1));
+        if i % 25 == 0 {
+            r.push_str(&format!("\n```text\nremainder after step {i}: {}\n```\n\n", i % 7));
+        }
+    }
+    r.push_str("\nFinal check: every step above holds, so the answer follows.");
+    r
+}
+
 /// The demo model's reasoning for `prompt`, when it reasons (see [`THINK_PROMPT`]).
 pub fn reasoning_for(prompt: &str) -> Option<String> {
+    if prompt.starts_with(THINK_LONG_PROMPT) {
+        return Some(long_reasoning());
+    }
     (prompt.starts_with(THINK_PROMPT) || prompt.starts_with(THINK_INLINE_PROMPT)).then(|| {
         "The user wants to see me think. First I check which nodes serve the model, then I pick the \
          warm one, and the answer streams back over Weirdnet."
@@ -389,7 +409,9 @@ impl InferBackend for FakeBackend {
             text = text.chars().skip(p.text.chars().count()).collect();
         }
         if let (Some(r), false, true) = (&reasoning, inline, fresh) {
-            for piece in r.split_inclusive(' ') {
+            // Long reasoning streams a line at a time (word by word would take minutes).
+            let long = prompt.starts_with(THINK_LONG_PROMPT);
+            for piece in r.split_inclusive(if long { '\n' } else { ' ' }) {
                 if cancel.is_cancelled() {
                     return Err(RemoteError::Cancelled);
                 }

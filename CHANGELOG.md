@@ -8,8 +8,7 @@ All notable changes to Bragi are listed here. The format follows
 
 ### Added
 
-- Native video (V4): a clip goes whole, as one `video_url` part, to a model that reads video (catalog/1 `inputs.video` from weirdnet-agent 0.5.10, or an endpoint's `/v1/models` `weirdnet.video`) when it fits every limit the model reports: `video_max_seconds`, `video_max_bytes` and the request size (an endpoint's `max_request_bytes`, or the pool's link limit). A missing limit, a trimmed range, a clip not kept on the device or a model without video sends the frames as before, and so does a server that turns the clip down (the frames hint, a 413), once, saying so. The attach chip and the bubble say "whole clip (12.5 MiB)" or "6 frames" in every shell; the limits chip says how long and large a whole clip may be; the per-model override takes `video_seconds`, `video_bytes` and `video_frames_per_minute`. Later turns send the earlier clip's frames, never the clip again.
-- Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit, from weirdnet-agent 0.5.11) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
+- Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
   - Desktop: "Read aloud" under each answer plays on the chat's own player (one clip at a time, Pause to stop); "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box to edit and send.
   - Terminal app: `/transcribe [PATH]` (a file, or the attached sound), `/speak [TEXT]` (the last answer, or TEXT, saved as a WAV), `/listen` (opens it in the system player), `/voices` and `/voice [k=v… | clear]`.
   - MCP: `bragi_voices_list`, `bragi_transcribe` (a project file, a data: URL, or a session's file) and `bragi_speak` (text or a session's answer, returned as audio content; `save` with `--allow-writes`).
@@ -18,7 +17,45 @@ All notable changes to Bragi are listed here. The format follows
 
 ### Changed
 
-- weirdnet-agent 0.5.11, weirdnet-backends 0.4.10 and weirdnet-model 0.5.5 (the speech purposes, profiles and the infer/2 transcribe and speak calls); weirdnet-openai 0.2.5 as a test-only dependency, so the tests run Bragi against the real Ymir bridge.
+- weirdnet-openai 0.2.5 as a bragi-core test-only dependency, so the voice tests run Bragi against the real Ymir bridge.
+
+## [0.19.1] - 2026-11-29
+
+### Fixed
+
+- A clip attached to a model whose video limits Bragi plans from (`/v1/code/chat` with `video.path`, and every shell's attach) no longer fails with ffmpeg's "Non full-range YUV is non-standard" message: frame times stop at the clip's last decodable frame (one frame before its end), where a seek used to find nothing. The phone plan and the frame tool stop there too.
+- The frames sampled from a clip follow the model's `video_frames_per_minute` over the clip's length (8 for a 4 s clip at 120 a minute), still within `max_images` and the context budget; 0.19.0 planned 94 for qwen3-vl-8b from the context alone.
+- A model whose image cost is reported (Ymir 0.25 publishes Qwen-VL's from its `preprocessor_config.json`: 32 px patches, at most 16384 tokens per image) is planned with that cost; the estimate for a video model without one (0.19.0) applies only when nothing is reported or set, and the chip no longer says "frame cost estimated" then.
+- When ffmpeg returns no frame at a time, the error says so ("ffmpeg returned no frame of clip.mp4 at [00:03.9]; the clip may end early or be damaged there") instead of ffmpeg's encoder message.
+
+## [0.19.0] - 2026-11-29
+
+### Added
+
+- The whole thinking stays with the answer and opens whole, in the desktop app, the terminal app and the phone apps. Folded, the thinking line reads "Thought for 12s · " and a one-line headline: the provider's reasoning summary when there is one, else the thinking's first line. Opened, long thinking scrolls in its own box and is drawn a page at a time (the desktop shows the first pages and "Show more"/"Show all", the phone builds pages as they scroll into view, the terminal caches its wrapped pages), so a long thought stays fast.
+- A provider's reasoning summary (OpenRouter `reasoning_details` of type `reasoning.summary`) is kept beside the whole reasoning, in history and through sync (`reasoning_summary`, absent when there is none; older records read as before).
+- `bragi serve`'s `/v1/chat/completions` passes `image_url`, `input_audio` and `video_url` parts through to the model (they were dropped and only the text went). The model picked must read them; a remote image URL is refused, as the pool never fetches one.
+
+### Fixed
+
+- A video model that reports its video limits but no image cost (qwen3-vl-8b on Ymir 0.24, which is not marked for images) no longer refuses a clip with "image cost isn't reported": its frames are sized from its video limits (448 px frames counted at 256 tokens, no more than its frames per minute over its longest clip). The limits chip says "frame cost estimated". A reported or user-set cost still wins.
+- Choosing a model for a clip that goes whole asks for one that reads video, not images, and the catalog counts a model's video input when it checks what it reads.
+- A continued answer from an endpoint keeps the thinking already shown instead of overwriting it, and thinking that resumes after a tool call or after some answer text starts a new paragraph instead of running into the last one.
+
+## [0.18.0] - 2026-11-28
+
+### Added
+
+- Native video (V4): a clip goes whole, as one `video_url` part, to a model that reads video (catalog/1 `inputs.video` from weirdnet-agent 0.5.10, or an endpoint's `/v1/models` `weirdnet.video`) when it fits every limit the model reports: `video_max_seconds`, `video_max_bytes` and the request size (an endpoint's `max_request_bytes`, or the pool's link limit). A missing limit, a trimmed range, a clip not kept on the device or a model without video sends the frames as before, and so does a server that turns the clip down (the frames hint, a 413), once, saying so. The attach chip and the bubble say "whole clip (12.5 MiB)" or "6 frames" in every shell; the limits chip says how long and large a whole clip may be; the per-model override takes `video_seconds`, `video_bytes` and `video_frames_per_minute`. Later turns send the earlier clip's frames, never the clip again.
+
+### Removed
+
+- Intel (x86_64) macOS: the macOS release is Apple Silicon only (`bragi-VERSION-aarch64-apple-darwin.zip`, `.dmg` and `.tar.gz`), no longer a universal build (the shared release rules dropped Intel Macs on 2026-11-27). Earlier releases keep their universal files.
+
+### Changed
+
+- A Ymir server's link code (`weirdnet-ymir://link/…`) is now linked cert-only by default, in every app: the server gets a certificate and a service grant (as an inference node; `bragi-tui link CODE --server model` for a model-only node) and never your identity seed. `bragi-tui link CODE --full-identity` opts out and sends the seed. A Ymir older than 0.8.0 can't take a cert-only link; the link fails and keeps nothing.
+- weirdnet-agent 0.5.11, weirdnet-backends 0.4.11 and weirdnet-model 0.5.5 (the Ymir fencing and speech fixes, and the Transcribe/Voxtral additions; nothing in Bragi's behavior changes).
 - weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video` and the video limits). An endpoint's HTTP 413 now says the request is too large.
 
 ## [0.17.0] - 2026-11-27

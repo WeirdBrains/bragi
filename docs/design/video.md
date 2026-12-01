@@ -32,7 +32,7 @@ preferences are in `video-prefs.json`): a clip up to 25 MiB is copied into its m
 base64), syncs with it and goes when it is deleted; a linked device without the original writes the copy, checked against its hash,
 into `<data dir>/clips/<hash>.<ext>` and plays that (desktop, terminal app, and the Flutter card through `clip`/`clip_here`). Not yet:
 sound from phone clips, scene detection on phones and transcription (done since: the Flutter switch for stored clips, pruning
-`<data dir>/clips`, and the macOS universal and Windows ffmpeg built and shipped by CI). **V4, native video** (branch
+`<data dir>/clips`, and the macOS (Apple Silicon) and Windows ffmpeg built and shipped by CI). **V4, native video** (branch
 `feature/native-video-v4`, 2026-11-27, weirdnet-agent 0.5.10): a clip goes whole as one `video_url` part to a model that reads video,
 when it fits every limit the model reports; otherwise, and whenever the server turns it down, the frames go as before (see "Native
 video (V4): what was built" below). None of it blocks v1. Ymir's side (the
@@ -245,7 +245,7 @@ Built 2026-11-26:
 
 - `scripts/build-ffmpeg.sh [OUT_DIR]` downloads `ffmpeg-9.0.2.tar.xz` (cached in `FFMPEG_SRC_DIR`), checks its sha256 (pinned after checking the FFmpeg release key's signature), and builds in-tree with `SOURCE_DATE_EPOCH`, a fixed `--prefix=/usr/local` and `DESTDIR` (ffmpeg compiles its configure line into the binaries, so no build path is on it) into `dist/ffmpeg/<triple>`: `bin/ffmpeg`, `bin/ffprobe`, `LICENSE.md` (LGPL 2.1), `CONFIG.txt` (version, source, sha256, configure line) and `SOURCE.txt` (where the source is). `--print-config` prints the configure line; `FFMPEG_CROSS` adds cross flags. Components: demuxers `mov,matroska,avi,ogg,mp3,wav,aac`; decoders for H.264, HEVC, VP8, VP9, MPEG-4, MPEG-2, MJPEG, Theora, ProRes and the usual audio codecs; encoders `mjpeg,pcm_s16le,wrapped_avframe`; muxers `image2pipe,wav,null`; the `scale,fps,select,metadata` filters; protocols `file,pipe` only, no network. Checked on alien-blue: every command Bragi runs (probe, a frame, scene detection, the soundtrack, the player's MJPEG stream) works on mp4/H.264+AAC, webm/VP9+Opus and avi/MPEG-4+MP3. `lavfi` is left out, so the test fixtures still come from the system's ffmpeg.
 - `scripts/dist-linux.sh` puts the build (`BRAGI_FFMPEG_DIR`, else `dist/ffmpeg/<host triple>`) in the desktop and terminal tarballs' `bin/` with `share/doc/ffmpeg/`, and ships without it (saying so) when there is none. The deb and rpm packages `Recommends` the distro's ffmpeg (`ffmpeg`, `(ffmpeg or ffmpeg-free)`), the Arch package has it as an `optdepends`, and the Nix package puts nixpkgs' `ffmpeg-headless` after the user's `PATH`. All ship `THIRD_PARTY_NOTICES.md`.
-- `scripts/dist-macos.sh` with `BRAGI_FFMPEG_DIR` (universal binaries) copies them into `Bragi.app/Contents/Helpers`, signs them before the app, and puts them beside `bragi` in the tarball.
+- `scripts/dist-macos.sh` with `BRAGI_FFMPEG_DIR` (arm64 binaries) copies them into `Bragi.app/Contents/Helpers`, signs them before the app, and puts them beside `bragi` in the tarball.
 - `scripts/dist-windows.ps1` with `BRAGI_FFMPEG_DIR` puts `ffmpeg.exe` and `ffprobe.exe` beside `bragi.exe` in the zip and, through `-d Ffmpeg=1`, the installer (`BragiFfmpeg` component).
 - Flatpak and the BSDs are unchanged (no manifest or port in this repo yet).
 
@@ -323,9 +323,10 @@ Wired into the Release workflow on 2026-11-27 (`.github/workflows/release.yml`):
   whole through the pool and an endpoint, frames for each missing or exceeded limit, a trimmed range, a model without video, a clip
   that is gone or changed, the node's frames hint, an endpoint's 400 and 413), `bragi-mcp` and `bragi-serve` video tests, the bridge's
   chip label.
-- **Not yet.** No real video model has been run (a Ymir node needs weirdnet-agent 0.5.10 and an engine that takes video, Ymir
-  milestones 3 and 4); weirdnet-openai 0.2.4's `/v1/models` doesn't say `weirdnet.video` yet, so a Ymir bridge's endpoint sends frames
-  until it does. Clips over the request limit wait for content roots (LF-12).
+- **Not yet.** No real video model has been run through Ymir (a node needs an engine that takes video: vLLM with a video model, and
+  a node on weirdnet-agent 0.5.11 and weirdnet-backends 0.4.10 or newer). weirdnet-openai 0.2.5's `/v1/models` says `weirdnet.video`
+  and `weirdnet.inputs`, which `parse_model_video` already reads, so a Ymir bridge on 0.2.5 sends clips whole. Clips over the request
+  limit wait for content roots (LF-12).
 
 ### Open questions
 

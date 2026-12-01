@@ -809,13 +809,30 @@ fn draw_sidebar(f: &mut Frame, app: &App, hits: &mut HitMap, area: Rect) {
 }
 
 /// The Thinking section: a chevron and the title line (`Thinking… 4s` / `Thought for 4s`, the
-/// words every shell uses) and, when unfolded, the reasoning drawn dim.
-fn thinking(lines: &mut Vec<Line<'static>>, gutter: &Span<'static>, reasoning: &str, ms: Option<u64>, done: bool, open: bool, width: usize) {
+/// words every shell uses, plus a one-line headline while folded) and, when unfolded, the whole
+/// reasoning drawn dim. `summary` is the provider's own summary, if it sent one.
+#[allow(clippy::too_many_arguments)]
+fn thinking(
+    lines: &mut Vec<Line<'static>>,
+    gutter: &Span<'static>,
+    reasoning: &str,
+    summary: Option<&str>,
+    ms: Option<u64>,
+    done: bool,
+    open: bool,
+    width: usize,
+) {
     let t = th();
     if reasoning.trim().is_empty() {
         return;
     }
-    let title = bragi_core::think::label(ms.unwrap_or(0), done);
+    let mut title = bragi_core::think::label(ms.unwrap_or(0), done);
+    if !open
+        && done
+        && let Some(h) = bragi_core::think::headline(summary, reasoning)
+    {
+        title = format!("{title} · {h}");
+    }
     let fold = if open { t.icons.open } else { t.icons.closed };
     lines.push(Line::from(vec![
         gutter.clone(),
@@ -823,12 +840,51 @@ fn thinking(lines: &mut Vec<Line<'static>>, gutter: &Span<'static>, reasoning: &
         Span::styled(if open { "  click folds it · Ctrl-K all" } else { "  click shows it · Ctrl-K all" }, t.dim()),
     ]));
     if open {
-        for l in crate::markdown::render(reasoning, width.saturating_sub(2)) {
+        for l in reasoning_lines(reasoning, width.saturating_sub(2)).iter() {
             let mut spans = vec![gutter.clone(), Span::styled("┊ ", t.dim())];
-            spans.extend(l.spans.into_iter().map(|s| Span::styled(s.content, s.style.fg(t.dim).add_modifier(Modifier::ITALIC))));
+            spans.extend(l.spans.iter().map(|s| Span::styled(s.content.clone(), s.style.fg(t.dim).add_modifier(Modifier::ITALIC))));
             lines.push(Line::from(spans));
         }
     }
+}
+
+/// How many rendered reasoning pages the terminal keeps.
+const REASONING_CACHE: usize = 512;
+
+/// Rendered reasoning pages by (theme, width, page hash).
+type PageCache = std::collections::HashMap<(usize, usize, u64), std::rc::Rc<Vec<Line<'static>>>>;
+
+thread_local! {
+    /// Rendered reasoning pages by (theme, width, page hash): the chat redraws every frame, and a
+    /// long reasoning is rendered once per page, not once per frame (a streaming one re-renders
+    /// only its last page).
+    static REASONING_PAGES: std::cell::RefCell<PageCache> = std::cell::RefCell::new(PageCache::new());
+}
+
+/// The whole reasoning as Markdown lines, a [`bragi_core::think::pages`] page at a time.
+fn reasoning_lines(reasoning: &str, width: usize) -> Vec<Line<'static>> {
+    use std::hash::{Hash, Hasher};
+    let theme = th() as *const Theme as usize;
+    let mut out = Vec::new();
+    for page in bragi_core::think::pages(reasoning.trim(), bragi_core::think::PAGE_BYTES) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        page.hash(&mut h);
+        let key = (theme, width, h.finish());
+        let lines = REASONING_PAGES.with(|c| {
+            let mut c = c.borrow_mut();
+            if let Some(l) = c.get(&key) {
+                return l.clone();
+            }
+            if c.len() >= REASONING_CACHE {
+                c.clear();
+            }
+            let l = std::rc::Rc::new(crate::markdown::render(page, width));
+            c.insert(key, l.clone());
+            l
+        });
+        out.extend(lines.iter().cloned());
+    }
+    out
 }
 
 /// A key cap and what it does, for the empty chat's tips.
@@ -979,11 +1035,20 @@ fn draw_transcript(f: &mut Frame, app: &mut App, hits: &mut HitMap, main: Rect, 
                 match live {
                     Some(s) => {
                         let ms = s.thought_ms.or_else(|| s.thinking_since.map(|x| x.elapsed().as_millis() as u64));
-                        thinking(&mut lines, &gutter, &s.reasoning, ms, s.thought_ms.is_some() || !text.is_empty(), app.show_thinking, body_w);
+                        thinking(&mut lines, &gutter, &s.reasoning, None, ms, s.thought_ms.is_some() || !text.is_empty(), app.show_thinking, body_w);
                     }
                     None => {
                         let flipped = app.thinking_flipped.contains(&(c.id.clone(), i));
-                        thinking(&mut lines, &gutter, &m.reasoning, m.thinking_ms, true, app.show_thinking != flipped, body_w)
+                        thinking(
+                            &mut lines,
+                            &gutter,
+                            &m.reasoning,
+                            m.reasoning_summary.as_deref(),
+                            m.thinking_ms,
+                            true,
+                            app.show_thinking != flipped,
+                            body_w,
+                        )
                     }
                 }
                 if lines.len() > before {
@@ -1046,7 +1111,7 @@ fn draw_transcript(f: &mut Frame, app: &mut App, hits: &mut HitMap, main: Rect, 
         lines.push(Line::from(head));
         let ms = s.thought_ms.or_else(|| s.thinking_since.map(|x| x.elapsed().as_millis() as u64));
         let before = lines.len();
-        thinking(&mut lines, &gutter, &s.reasoning, ms, s.thought_ms.is_some() || !s.text.is_empty(), app.show_thinking, w.saturating_sub(2));
+        thinking(&mut lines, &gutter, &s.reasoning, None, ms, s.thought_ms.is_some() || !s.text.is_empty(), app.show_thinking, w.saturating_sub(2));
         if lines.len() > before {
             marks.push(Mark { line: before, col: 2, w: lines[before].width().saturating_sub(2) as u16, action: Action::ctrl('k') });
         }

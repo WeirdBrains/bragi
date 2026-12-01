@@ -133,7 +133,7 @@ pub async fn list_models(t: &Target) -> Result<Vec<String>> {
 
 /// What `model` reports in a `/v1/models` listing (`json`): `weirdnet.context` and
 /// `weirdnet.limits`, with `weirdnet.max_request_bytes` (a Ymir bridge on weirdnet-openai 0.2.4
-/// and later says them; 0.2.5 adds the video limits). Absent fields, other servers and unknown models give unknown limits, never a guess.
+/// or newer says them; 0.2.5 adds the video limits). Absent fields, other servers and unknown models give unknown limits, never a guess.
 pub fn parse_model_limits(json: &serde_json::Value, model: &str) -> crate::video::ModelLimits {
     let Some(w) = json
         .get("data")
@@ -193,6 +193,9 @@ pub struct Finished {
     pub finish_reason: Option<String>,
     /// Tool calls the model asked for (only when the request offered tools).
     pub tool_calls: Vec<weirdnet_agent::ToolCall>,
+    /// The provider's summary of the reasoning, from `reasoning_details` entries of type
+    /// `reasoning.summary` (OpenRouter and providers that follow it), when it sent one.
+    pub reasoning_summary: Option<String>,
 }
 
 /// Joins streamed `delta.tool_calls` fragments (an `index`, then name and argument pieces) into whole calls.
@@ -337,6 +340,23 @@ pub async fn chat_stream_with(
                 let reasoning = d.and_then(|d| d.get("reasoning_content").or_else(|| d.get("reasoning"))).and_then(|r| r.as_str());
                 if let Some(r) = reasoning.filter(|r| !r.is_empty()) {
                     let _ = tx.send(PoolEvent::Reasoning(r.to_string()));
+                }
+                // `reasoning_details`: the summary goes beside the reasoning; its text entries
+                // are the reasoning only when the plain fields didn't carry it already.
+                for item in d.and_then(|d| d.get("reasoning_details")).and_then(|r| r.as_array()).into_iter().flatten() {
+                    match item.get("type").and_then(|t| t.as_str()) {
+                        Some("reasoning.summary") => {
+                            if let Some(t) = item.get("summary").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) {
+                                out.reasoning_summary.get_or_insert_with(String::new).push_str(t);
+                            }
+                        }
+                        Some("reasoning.text") if reasoning.is_none() => {
+                            if let Some(t) = item.get("text").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) {
+                                let _ = tx.send(PoolEvent::Reasoning(t.to_string()));
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 if let Some(text) = d.and_then(|d| d.get("content")).and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
                     let _ = tx.send(PoolEvent::Text(text.to_string()));

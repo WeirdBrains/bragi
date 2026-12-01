@@ -51,7 +51,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use bragi_core::code::{self, EditorContext, FileDiff, Hunk, PromptMessage, PromptRole, Scope};
+use bragi_core::code::{self, EditorContext, FileDiff, Hunk, PromptRole, Scope};
 use bragi_core::{ChatEvent, ChatHandle, Core, CoreError, ErrorKind, Media, PairState, Target};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -672,15 +672,6 @@ struct OaiRequest {
     target: Option<Target>,
 }
 
-/// Text of an OpenAI message's content: a string, or the text parts of a list.
-fn oai_text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Array(parts) => parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
-        _ => String::new(),
-    }
-}
-
 async fn chat_completions(State(app): State<App>, Json(b): Json<OaiRequest>) -> Response {
     let mut messages = Vec::new();
     for m in &b.messages {
@@ -690,10 +681,11 @@ async fn chat_completions(State(app): State<App>, Json(b): Json<OaiRequest>) -> 
             "assistant" => PromptRole::Assistant,
             other => return error(StatusCode::BAD_REQUEST, "bad_request", format!("unsupported role {other}")),
         };
-        messages.push(PromptMessage { role, content: oai_text(&m.content) });
+        // Images, sound and video parts go through as they are; the model picked must read them.
+        messages.push((role, m.content.clone()));
     }
     let model_name = b.model.clone().filter(|m| !m.is_empty() && m != "default");
-    let h = match app.core.complete_to(messages, model_name, b.target.clone()) {
+    let h = match app.core.complete_openai_to(messages, model_name, b.target.clone()) {
         Ok(h) => h,
         Err(e) => return core_error(e),
     };

@@ -219,6 +219,24 @@ async fn openai_compatible_routes() {
 
     let (s, _) = call(&app, "POST", "/v1/chat/completions", Some(json!({ "messages": [{ "role": "tool", "content": "x" }] }))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Image and video parts go to the model as they are (they were dropped before 0.19); parts
+    // Weirdnet doesn't read are left out, and a remote image URL is refused.
+    let media = json!({ "model": bragi_core::demo::WARM_MODEL, "messages": [{ "role": "user", "content": [
+        { "type": "text", "text": "hello" },
+        { "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw0KGgo=", "detail": "auto" } },
+        { "type": "video_url", "video_url": { "url": "data:video/mp4;base64,AAECAw==" } },
+        { "type": "file", "file": { "file_id": "f" } },
+    ] }] });
+    let (s, b) = call(&app, "POST", "/v1/chat/completions", Some(media)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let said = json_of(&b)["choices"][0]["message"]["content"].as_str().unwrap().to_string();
+    assert!(said.starts_with("I can see the whole clip (video/mp4, 4 bytes)."), "{said}");
+    assert!(said.contains("I can see 1 image(s)"), "{said}");
+    let remote =
+        json!({ "messages": [{ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": "https://example.com/a.png" } }] }] });
+    let (s, b) = call(&app, "POST", "/v1/chat/completions", Some(remote)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

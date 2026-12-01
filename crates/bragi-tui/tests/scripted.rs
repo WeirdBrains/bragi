@@ -119,8 +119,22 @@ fn link_chat_models_status_help_and_code() {
     h.key(KeyCode::Enter);
     let screen = h.until("Thought for", |a| !a.streaming());
     assert!(screen.contains("▸ Thought for"), "{screen}");
+    // Folded, the title carries the reasoning's first line as a headline.
+    assert!(screen.contains("· The user wants to see me think."), "{screen}");
     h.ctrl('k');
     h.until("┊ ", |a| a.show_thinking);
+    h.ctrl('k');
+
+    // A long reasoning (t71u) is kept whole with the answer and unfolds whole.
+    h.typed(&format!("{} is it prime?", bragi_core::demo::THINK_LONG_PROMPT));
+    h.key(KeyCode::Enter);
+    let screen = h.until("Here's a thinking process for the long question", |a| !a.streaming());
+    assert!(screen.contains("▸ Thought for"), "{screen}");
+    let kept = h.app.current.as_ref().and_then(|c| c.messages.last()).map(|m| m.reasoning.clone()).unwrap_or_default();
+    assert_eq!(kept.trim(), bragi_core::demo::long_reasoning().trim(), "the whole reasoning, not a summary");
+    h.ctrl('k');
+    let screen = h.until("┊ ", |a| a.show_thinking);
+    assert!(screen.contains("┊ "), "{screen}");
     h.ctrl('k');
 
     // Attachments: a text file goes with the next message.

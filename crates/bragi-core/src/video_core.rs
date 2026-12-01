@@ -180,12 +180,13 @@ impl Core {
     /// audio and reads video, and the largest request (the link's message limit, or less when the
     /// pool reports less).
     pub fn pool_video_plan(&self, model: &str) -> Result<VideoPlan> {
-        let limits = self.video_limits(model)?;
+        let video_ok = self.pool_model_reads_video(model);
+        let limits = self.video_limits(model)?.for_video_model(video_ok);
         let link = weirdnet_agent::remote::codec::MAX_FRAME as u64;
         Ok(VideoPlan {
             limits,
             audio_ok: self.state().catalog.model(model).is_some_and(|m| m.takes(Modalities::AUDIO)),
-            video_ok: self.pool_model_reads_video(model),
+            video_ok,
             max_request_bytes: Some(limits.media.max_request_bytes.map_or(link, |m| m.min(link))),
         })
     }
@@ -241,7 +242,7 @@ impl Core {
         match target {
             Some(Target::Endpoint { id, .. }) => {
                 let (reported, video_ok) = self.reported_endpoint_media(id, model).await?;
-                let limits = reported.with_override(&self.video_override(model)?);
+                let limits = reported.with_override(&self.video_override(model)?).for_video_model(video_ok);
                 Ok(VideoPlan { limits, audio_ok: false, video_ok, max_request_bytes: limits.media.max_request_bytes })
             }
             _ => self.pool_video_plan(model),

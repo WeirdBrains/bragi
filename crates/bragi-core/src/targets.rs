@@ -343,16 +343,46 @@ impl Core {
     /// [`complete`](Core::complete) sent to `target` (the default target when `None`): the pool,
     /// with fallback endpoints when it can't answer, or one endpoint and model. Nothing is saved.
     pub fn complete_to(&self, messages: Vec<crate::code::PromptMessage>, model: Option<String>, target: Option<Target>) -> Result<ChatHandle> {
+        let messages = messages.into_iter().map(|m| (m.role, weirdnet_agent::Content::Text(m.content))).collect();
+        self.complete_content_to(messages, model, target)
+    }
+
+    /// [`complete_to`](Self::complete_to) with OpenAI-style message contents (`bragi serve`'s
+    /// `/v1/chat/completions`): a string, or a list of parts where `text`, `image_url`,
+    /// `input_audio` and `video_url` parts go to the model as they are (images and videos as
+    /// `data:` URLs) and other parts are left out. The model picked must read what they carry.
+    pub fn complete_openai_to(
+        &self,
+        messages: Vec<(crate::code::PromptRole, serde_json::Value)>,
+        model: Option<String>,
+        target: Option<Target>,
+    ) -> Result<ChatHandle> {
+        let messages = messages.into_iter().map(|(role, v)| (role, openai_content(&v))).collect();
+        self.complete_content_to(messages, model, target)
+    }
+
+    fn complete_content_to(
+        &self,
+        messages: Vec<(crate::code::PromptRole, weirdnet_agent::Content)>,
+        model: Option<String>,
+        target: Option<Target>,
+    ) -> Result<ChatHandle> {
         use crate::code::PromptRole;
-        if !messages.iter().any(|m| m.role == PromptRole::User && !m.content.trim().is_empty()) {
+        let says = |c: &weirdnet_agent::Content| !c.text().trim().is_empty() || !c.needs().is_text();
+        if !messages.iter().any(|(role, c)| *role == PromptRole::User && says(c)) {
             return Err(CoreError::new(ErrorKind::BadRequest, "nothing to answer"));
+        }
+        let mut needed = weirdnet_agent::Modalities::TEXT;
+        for (_, c) in &messages {
+            c.check().map_err(|e| CoreError::new(ErrorKind::BadRequest, e))?;
+            needed = needed.union(c.needs());
         }
         let messages: Vec<Message> = messages
             .into_iter()
-            .map(|m| match m.role {
-                PromptRole::System => Message::system(m.content),
-                PromptRole::User => Message::user(m.content),
-                PromptRole::Assistant => Message::assistant(m.content, Vec::new()),
+            .map(|(role, c)| match role {
+                PromptRole::System => Message::system(c.into_text()),
+                PromptRole::User => Message::user(c),
+                PromptRole::Assistant => Message::assistant(c.into_text(), Vec::new()),
             })
             .collect();
         let target = target.unwrap_or_else(|| self.default_target());
@@ -360,7 +390,7 @@ impl Core {
         let (endpoints, model) = match target {
             Target::Pool => {
                 let fallbacks = self.inner.endpoints.fallbacks();
-                let ready = self.net().and_then(|net| self.pick_model(model.clone(), weirdnet_agent::Modalities::TEXT).map(|m| (net, m)));
+                let ready = self.net().and_then(|net| self.pick_model(model.clone(), needed).map(|m| (net, m)));
                 match ready {
                     Ok((net, model)) => {
                         let req = weirdnet_agent::remote::infer::v2::Request::messages(messages.clone()).with_model(model);
@@ -388,7 +418,7 @@ impl Core {
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid) = (self.clone(), request_id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, String::new(), Default::default()).await;
+            core.answer_from_endpoints("", &rid, endpoints, model, messages, &cancel, &out, (String::new(), 0), Default::default()).await;
         });
         Ok(ChatHandle { request_id, conversation_id: String::new(), events })
     }
@@ -485,7 +515,7 @@ impl Core {
         let (out, events) = mpsc::unbounded_channel();
         let (core, rid, conv) = (self.clone(), request_id.clone(), id.clone());
         self.inner.handle.spawn(async move {
-            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, String::new(), video).await;
+            core.answer_from_endpoints(&conv, &rid, endpoints, model, messages, &cancel, &out, (String::new(), 0), video).await;
         });
         Ok(ChatHandle { request_id, conversation_id: id, events })
     }
@@ -504,7 +534,7 @@ impl Core {
         messages: Vec<Message>,
         cancel: &CancelToken,
         out: &mpsc::UnboundedSender<ChatEvent>,
-        shown: String,
+        (shown, shown_reasoning): (String, u64),
         video: crate::video_core::VideoSend,
     ) {
         let mut messages = messages;
@@ -540,7 +570,8 @@ impl Core {
             let (r, streamed) = loop {
                 let (tx, rx) = mpsc::unbounded_channel::<PoolEvent>();
                 let _ = tx.send(PoolEvent::Accepted { node: ep.name.clone(), model: chosen.clone(), resume: false });
-                let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, 0));
+                // A continued answer's reasoning goes after what is shown, like its text.
+                let co = tokio::spawn(coalesce(rx, out.clone(), shown.chars().count() as u64, shown_reasoning));
                 let r = openai::chat_stream(&t, &chosen, &messages, &tx, cancel).await;
                 drop(tx);
                 let streamed = co.await.unwrap_or_default();
@@ -577,7 +608,8 @@ impl Core {
             }
         }
         let tail = match won {
-            Some((ep, chosen, s, f)) => {
+            Some((ep, chosen, mut s, f)) => {
+                s.reasoning_summary = f.reasoning_summary.clone();
                 // An empty conversation is an answer kept out of history (`Core::complete_to`).
                 if !conversation.is_empty() {
                     self.finish_turn(conversation, format!("{shown}{}", s.text), &s, MessageState::Complete, Some(ep.name), Some(chosen));
@@ -607,5 +639,45 @@ impl Core {
         if let Err(e) = std::fs::write(self.pool_dir().join(crate::core::PEERS_FILE), kept) {
             tracing::warn!("saving node addresses: {e}");
         }
+    }
+}
+
+/// An OpenAI message content as the model gets it ([`Core::complete_openai_to`]): a string is
+/// text; in a list, each part Weirdnet reads (`text`, `image_url`, `input_audio`, `video_url`) is
+/// kept as it is and any other part is left out. Text-only lists become plain text.
+pub fn openai_content(v: &serde_json::Value) -> weirdnet_agent::Content {
+    use weirdnet_agent::{Content, ContentPart};
+    match v {
+        serde_json::Value::String(s) => Content::Text(s.clone()),
+        serde_json::Value::Array(parts) => {
+            let parts: Vec<ContentPart> = parts.iter().filter_map(|p| serde_json::from_value::<ContentPart>(p.clone()).ok()).collect();
+            Content::Parts(parts).normalized()
+        }
+        _ => Content::Text(String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::openai_content;
+    use serde_json::json;
+    use weirdnet_agent::{Content, ContentPart, Modalities};
+
+    #[test]
+    fn openai_contents_keep_their_media_parts() {
+        assert_eq!(openai_content(&json!("hi")), Content::Text("hi".into()));
+        assert_eq!(openai_content(&json!([{ "type": "text", "text": "hi" }])), Content::Text("hi".into()), "text-only lists are text");
+        let c = openai_content(&json!([
+            { "type": "text", "text": "what happens?" },
+            { "type": "video_url", "video_url": { "url": "data:video/mp4;base64,AAECAw==" } },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw0KGgo=", "detail": "low" } },
+            { "type": "refusal", "refusal": "no" },
+        ]));
+        let Content::Parts(parts) = &c else { panic!("parts: {c:?}") };
+        assert_eq!(parts.len(), 3, "the unknown part is left out: {parts:?}");
+        assert!(matches!(&parts[1], ContentPart::VideoUrl { .. }));
+        assert_eq!(c.needs(), Modalities::VISION.union(Modalities::VIDEO));
+        assert!(c.check().is_ok());
+        assert_eq!(openai_content(&json!(null)), Content::Text(String::new()));
     }
 }
