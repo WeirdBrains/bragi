@@ -6,6 +6,8 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-01
+
 ### Added
 
 - A video's sound as a transcript (V5): when a clip's sound can't go as audio (the model doesn't hear, or the request is too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed with timestamps when the clip is attached. The model gets each `[00:03.2] said: …` line between the frames at the time it was said (or after a whole clip), so sight and speech line up, and the clip's line says `sound as a transcript`. The transcript is kept and synced with the message. In the desktop app, the terminal app, the Flutter app on a computer, MCP and `bragi serve`; with `video.audio = transcript` the desktop says why when there is none. Phones send no soundtrack, so they get none.
