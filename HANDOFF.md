@@ -12,7 +12,7 @@ Michael (12-01) "1-3 in order": the voice follow-ups. Sounds can now be recorded
 - Flutter ([mic.dart](app/lib/src/mic.dart), controller, chat screen): a microphone button asks for permission, records a 16 kHz mono WAV with the `record` plugin and attaches it; the `Mic` is injected, so the tests use a fake. Android `RECORD_AUDIO`; iOS and macOS `NSMicrophoneUsageDescription`.
 - Docs: CHANGELOG (Unreleased) and roadmap B5 ([ROADMAP.md](ROADMAP.md) and the site regenerated).
 
-**Checks:** CHECKS_LINE
+**Checks:** `cargo fmt --all --check`; clippy `-D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (clean); `cargo test --locked --workspace --no-fail-fast`: 52 suites, all passed (new: `record` unit tests in the core and the desktop). `flutter analyze`: no issues; `flutter test --dart-define=BRAGI_DEMO=true` against this branch's bridge: 27 passed (the voice test now refuses, records, stops and transcribes a fake take; the scenario test caught the Record button overflowing a phone's row beside Stop and Continue, so it hides there while not recording). The desktop scenario in a virtual X server passed, with the new "microphone to text" step (it accepts any take of 1 to 9 seconds, as a loaded machine stretches the wait). `gen_roadmap.py --check` and `check_links.py` pass.
 
 **Not run:** a live speech-to-text check: the pool has no model in the transcribe role (only a speaker), so no device was linked for it. Recording from a real microphone was not tried (no input device here). The terminal app has no recording (it has no audio input dependency); it can still `/transcribe` a file.
 

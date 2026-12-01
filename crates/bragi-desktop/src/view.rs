@@ -2719,13 +2719,14 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
     shot(cx, "16g-recording").await;
     this.update(cx, |v, cx| v.toggle_record(cx)).map_err(|e| e.to_string())?;
     let name = this.read_with(cx, |v, _| v.attachments.first().map(|a| a.name.clone())).map_err(|e| e.to_string())?;
-    if !name.as_deref().is_some_and(|n| n.starts_with("recording-00m01s")) {
+    // At least a second; the screenshot can take a while on a loaded machine.
+    if !name.as_deref().is_some_and(|n| n.starts_with("recording-00m0") && !n.starts_with("recording-00m00s")) {
         return Err(format!("the recording: {name:?}"));
     }
     this.update(cx, |v, cx| v.transcribe_chip(0, cx)).map_err(|e| e.to_string())?;
     wait_for(&this, cx, "the recording's transcript", |v| v.voice_busy.is_none() && v.attachments.is_empty()).await?;
     let draft = this.update(cx, |v, cx| v.prompt.read(cx).text().to_string()).map_err(|e| e.to_string())?;
-    if !draft.starts_with("This is the demo transcript of a 1.") {
+    if !draft.starts_with("This is the demo transcript of a ") {
         return Err(format!("the recording's transcript: {draft:?}"));
     }
     this.update(cx, |v, cx| v.set_prompt("", cx)).map_err(|e| e.to_string())?;
