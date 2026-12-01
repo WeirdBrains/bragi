@@ -3,8 +3,8 @@
 # (bragi-<ver>-<arch>-unknown-linux-gnu.tar.gz from scripts/dist-linux.sh). No Rust needed.
 # The upstream tarball is not code-signed; this package is likewise unsigned.
 pkgname=bragi-bin
-pkgver=0.19.1
-_ver=0.19.1
+pkgver=0.20.0
+_ver=0.20.0
 pkgrel=1
 pkgdesc="Chat with your private AI cloud (Ymir) over Weirdnet, desktop app, prebuilt"
 arch=('x86_64' 'aarch64')
@@ -20,8 +20,8 @@ options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$_ver/bragi-$_ver-x86_64-unknown-linux-gnu.tar.gz")
 source_aarch64=("$url/releases/download/v$_ver/bragi-$_ver-aarch64-unknown-linux-gnu.tar.gz")
 # From the release's SHA256SUMS.
-sha256sums_x86_64=('fa23dc2ac5a9a25c371a93241068047abab57650fb5017dd06fada3c965a70c3')
-sha256sums_aarch64=('4a00ebaea0d44d32263934a18c17c3ed99a5eda5979bb3e2236b4fdeb01b50ff')
+sha256sums_x86_64=('c55ec25daeae834ebc9f584bf169698bcc69291ab3a62d89df1e811df8ad15f1')
+sha256sums_aarch64=('4fd05a786c55feeda0ec8dbf492064bd7a22a391b98db438c53a36b2926544fc')
 
 package() {
   local bundle="$srcdir/bragi-$_ver-$CARCH-unknown-linux-gnu"

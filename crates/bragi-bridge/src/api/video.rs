@@ -197,9 +197,13 @@ pub async fn attach_video_file(
         .spawn(async move {
             let plan = c.video_plan(target.as_ref(), &model).await?;
             let c2 = c.clone();
-            tokio::task::spawn_blocking(move || c2.attach_video_file(Path::new(&path), &model, &plan, &c2.video_prefs(), reserved(&history)))
-                .await
-                .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, format!("reading the clip stopped: {e}")))?
+            let path2 = path.clone();
+            let a =
+                tokio::task::spawn_blocking(move || c2.attach_video_file(Path::new(&path2), &model, &plan, &c2.video_prefs(), reserved(&history)))
+                    .await
+                    .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, format!("reading the clip stopped: {e}")))??;
+            // A model that can't hear gets what was said, between the frames (the clip's line says so).
+            Ok::<_, bragi_core::CoreError>(c.add_clip_transcript(target.as_ref(), a, Path::new(&path), &c.video_prefs()).await.0)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -305,6 +309,7 @@ mod tests {
             clip: Some(PathBuf::from("/nowhere/clip.mp4")),
             stored: None,
             whole: None,
+            transcript: None,
         };
         let v = video_info("clip.mp4".into(), s.to_json()).unwrap();
         assert_eq!(v.bubble, "video  clip.mp4  0:42  1 frame  no sound sent");

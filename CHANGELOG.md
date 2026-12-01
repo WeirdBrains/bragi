@@ -8,8 +8,13 @@ All notable changes to Bragi are listed here. The format follows
 
 ### Added
 
-- A Ymir / Weirdnet link is optional. The first-run page offers Connect OpenAI (API key, optional base URL, model) as well as Link Ymir, and is shown only when there is no link and no OpenAI connection. Chat, history and the target picker work with only an OpenAI-compatible endpoint; history stays on the device until it is later linked.
+- A video's sound as a transcript (V5): when a clip's sound can't go as audio (the model doesn't hear, or the request is too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed with timestamps when the clip is attached. The model gets each `[00:03.2] said: …` line between the frames at the time it was said (or after a whole clip), so sight and speech line up, and the clip's line says `sound as a transcript`. The transcript is kept and synced with the message. In the desktop app, the terminal app, the Flutter app on a computer, MCP and `bragi serve`; with `video.audio = transcript` the desktop says why when there is none. Phones send no soundtrack, so they get none.
 
+## [0.20.0] - 2026-12-01
+
+### Added
+
+- A Ymir / Weirdnet link is optional. The first-run page offers Connect OpenAI (API key, optional base URL, model) as well as Link Ymir, and is shown only when there is no link and no OpenAI connection. Chat, history and the target picker work with only an OpenAI-compatible endpoint; history stays on the device until it is later linked.
 - Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
   - Desktop: "Read aloud" under each answer plays on the chat's own player (one clip at a time, Pause to stop); "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box to edit and send.
   - Phone and Flutter app: a Read aloud button beside Copy plays the answer on the chat's clip player; "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box. The bridge has `voice_view`, `transcribe_attachment`, `transcribe_chat_file`, `speak_message` and `speak_text`.

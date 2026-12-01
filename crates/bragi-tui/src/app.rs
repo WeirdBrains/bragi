@@ -464,9 +464,12 @@ impl App {
             let r = async {
                 let plan = core.video_plan(target.as_ref(), &model).await?;
                 let prefs = core.video_prefs();
-                tokio::task::spawn_blocking(move || core.attach_video_file(&path, &model, &plan, &prefs, reserved))
+                let (c2, path2, prefs2) = (core.clone(), path.clone(), prefs.clone());
+                let a = tokio::task::spawn_blocking(move || c2.attach_video_file(&path2, &model, &plan, &prefs2, reserved))
                     .await
-                    .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, e.to_string()))?
+                    .map_err(|e| bragi_core::CoreError::new(bragi_core::ErrorKind::Other, e.to_string()))??;
+                // A model that can't hear gets what was said, between the frames (the clip's line says so).
+                Ok::<_, bragi_core::CoreError>(core.add_clip_transcript(target.as_ref(), a, &path, &prefs).await.0)
             }
             .await;
             let _ = tx.send(Job::Video(r.map_err(|e| e.message)));

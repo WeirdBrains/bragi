@@ -2,6 +2,33 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 15:20 EST: a video's sound as a transcript between the frames (`feature/video-transcript`)
+
+Michael (11-27) worried that falling back to frames loses the sync with the sound; (12-01) "1-3 in order". The video design's V5: when a clip's sound doesn't go as audio (the model doesn't hear, or the request is too large) and the pool or endpoint has a speech-to-text model, the soundtrack is transcribed with timestamps when the clip is attached, and the model reads each line between the frames at the time it was said.
+
+**What:**
+- [video.rs](crates/bragi-core/src/video.rs): `Sampled.transcript` (`ClipTranscript`: model, text, timed segments from the start of the clip; boxed, optional, so older records read without it and it syncs with the message), `ClipTranscript::line` (`[00:03.2] said: …`) and `block`.
+- [video_core.rs](crates/bragi-core/src/video_core.rs): `clip_sound_for_transcript` (the range's soundtrack as WAV, at most what a transcription takes; nothing when the sound goes as audio, is off, is missing or is already transcribed), `Core::can_transcribe_at`, `Core::transcribe_clip_sound` (the leading line then says `sound as a transcript`) and `Core::add_clip_transcript` (best effort; with `video.audio = transcript` it says why there is none).
+- [attach.rs](crates/bragi-core/src/attach.rs): the frames' parts get each line before the first frame at or after it (a transcript without times goes after the frames); a whole clip (V4) gets the transcript as one text part beside it.
+- Shells: the desktop app (the note shows), the terminal app, the Flutter app on a computer (`attach_video_file`), MCP (a chat's `video` argument) and `bragi serve` (`video`). Phones send no soundtrack, so they get none.
+- Docs: CHANGELOG (Unreleased), roadmap B5 ([ROADMAP.md](ROADMAP.md) and the site regenerated) and the [video design](docs/design/video.md).
+
+**Checks:** `cargo fmt --all --check`; clippy `-D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (clean; the transcript is boxed so `Media` stays small, clippy's `large_enum_variant`); `cargo test --locked --workspace --no-fail-fast`: 52 suites, all passed but the new `tests/video_transcript.rs`, which planned for the demo's warm model (which hears) and was fixed to plan as for one that doesn't, then passed on its own. New tests: `tests/video_transcript.rs` (the demo's fake whisper, the range offset, the order of lines and frames, save and reload, sound off, no sound, already transcribed) and an `attach.rs` unit test (timed, untimed, nothing said, a whole clip). `flutter analyze`: no issues; `flutter test --dart-define=BRAGI_DEMO=true` against this branch's bridge: 27 passed. `gen_roadmap.py --check` and `check_links.py` pass. The desktop `--scenario` was not run (no display).
+
+**Not run:** a live check: the pool has no speech-to-text model yet.
+
+**Next:** voice follow-ups (microphone input), then the next release.
+
+## 2026-12-01 14:50 EST: v0.20.0 published, signed and on TAUR
+
+[v0.20.0](https://github.com/WeirdBrains/bragi/releases/tag/v0.20.0) (`release: v0.20.0`, 734d2b7, tag `v0.20.0`, cut on main bed7d8c): voice to text and text to voice in every shell, the optional Ymir link with first-run Connect OpenAI, and Android release signing. Michael (12-01): "And then 1-3 in order and cut a release". The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46714816774) passed on every job on the first run.
+- Android: the three apks and the `aab` are signed with the 2026-12-01 upload key (`apksigner verify --print-certs` and `keytool -printcert -jarfile`: SHA-256 `FC:B7:61:A6:…:D1:F3:1F:CC`, as in [docs/RELEASES.md](docs/RELEASES.md)). The `aab` (for Play) is attached to the release beside the apks; it is not in `release.toml`'s file list, so it was uploaded with `gh release upload` and is not in `SHA256SUMS`.
+- All 42 files were scanned: only the public packager address, with no host paths or host names. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with `E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42` (each "Good signature"; the key stayed there). The release has 49 files (41 from `release.toml`, `SHA256SUMS`, 6 signatures and the `aab`), and `assets 0.20.0` passed.
+- bragi-bin, Nix `release.json` and the site's `latestVersion`/`latestDate` are at 0.20.0 (8ffbf46). TAUR has bragi-bin 0.20.0-1 (dry run first).
+- iOS: the unsigned ipa only; TestFlight needs the App Store Connect app record (by hand, [docs/RELEASES.md](docs/RELEASES.md#testflight)).
+
+**Next:** the video soundtrack transcript (`feature/video-transcript`), then the voice follow-ups (microphone input), then the next release.
+
 ## 2026-12-01 13:10 EST: Android release key and TestFlight script (`feat/android-signing`)
 
 Michael (12-01): "You can use the team signed in on my mac for testflight. Generate some keys for the Android side".
