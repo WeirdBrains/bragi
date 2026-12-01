@@ -1414,3 +1414,9 @@ The app was also run under a pty in a private tmux server (`env -i`, a throwaway
 
 - Design for adding outside MCP servers: [docs/design/mcp-client.md](docs/design/mcp-client.md). weirdnet-mcp 0.6.1 already has a usable client (feature `client`, `agent`); no weirdnet blocker. Wish list for the Weirdnet Lead is in the design.
 - Branch `feature/mcp-client` is now merged: the client is built (store, endpoint tool-call loop, and `bragi mcp-servers`). See the LF-37 entry at the top of this log.
+
+## 2026-11-30 20:35 EST: stopped by Michael before merge/release (feat/ymir-optional)
+- State: branch feat/ymir-optional at e0a3a40, CI green. Local checks on alien-blue all passed (workspace tests, clippy -D warnings, Flutter setup_test). Not merged; main still at v0.19.1 (7e715dc). No v0.20.0 tag.
+- Feature: Ymir optional. First-run page offers Connect OpenAI and Link Ymir; shown only when no link AND no OpenAI connection (a ready on-device model also skips it). Unlinked history stays local and is imported on later link.
+- Next: merge --no-ff to main, release v0.20.0 per agent-rules/AGENTS.md (pattern: v0.19.1 commits 85815ec release, 6968a46 packaging/site, 7e715dc HANDOFF): workflow, assets, TAUR, site latestVersion + feature text.
+- Keep: alien-blue ensure.rs stash; feat/cert-only-default WIP (0a5768f) untouched. Yield to Infra builds on alien-blue.
