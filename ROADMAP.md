@@ -4,7 +4,7 @@
 
 Bragi is the chat client for a Ymir cloud. Every milestone ships its features in the shared Rust core for both the desktop and phone shells, so neither falls behind. The plan lives in Ymir's design doc.
 
-Updated 2026-11-27. Design: [docs/DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md#bragi-milestones).
+Updated 2026-12-01. Design: [docs/DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md#bragi-milestones).
 
 ## B1 Core and both shells (Done)
 
@@ -32,7 +32,7 @@ Weirdnet crates: `weirdnet-sync`, `weirdnet-push`, `weirdnet-model`.
 
 ## B5 Breadth (In progress)
 
-Text, image and audio attachments and agent mode (tool calls with approval cards) are built on both shells. Video clips are sampled into frames sized from the model's limits and played in every shell; a model that reads video gets the whole clip when it fits its reported limits (weirdnet-agent 0.5.10), else the frames. The BSD desktop window does not build yet, so on BSD it is the terminal app only.
+Text, image and audio attachments and agent mode (tool calls with approval cards) are built on both shells. Video clips are sampled into frames sized from the model's limits and played in every shell; a model that reads video gets the whole clip when it fits its reported limits (weirdnet-agent 0.5.10), else the frames. Voice to text and text to voice through the pool's speech models (weirdnet-agent 0.5.11): answers read aloud and sounds transcribed into the message box in every shell, and over MCP and `bragi serve`. The BSD desktop window does not build yet, so on BSD it is the terminal app only.
 
 Weirdnet crates: `weirdnet-agent`.
 
