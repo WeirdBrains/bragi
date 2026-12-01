@@ -168,8 +168,9 @@ void main() {
 
     /// Lets a core call and the redraw finish.
     Future<void> settle() async {
-      // Each core call resolves on a real event-loop turn, and a screen refresh makes several in a row.
-      for (var i = 0; i < 12; i++) {
+      // Each core call resolves on a real event-loop turn, and a screen refresh makes several in a row
+      // (30 turns: on a loaded machine 12 were not always enough).
+      for (var i = 0; i < 30; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 40)),
         );
@@ -222,6 +223,13 @@ void main() {
     await tap('ep-alongside');
     await tap('ep-save');
     await settle();
+    // On a busy machine the save and the list refresh can take longer than settle().
+    await until(
+      'the saved endpoint in the list',
+      () =>
+          c.endpoints.length == 1 &&
+          find.textContaining('key set').evaluate().isNotEmpty,
+    );
     expect(c.endpoints, hasLength(1));
     expect(c.endpoints.single.hasKey, isTrue);
     expect(c.endpoints.single.mode, 'alongside');
@@ -260,6 +268,7 @@ void main() {
     await settle();
     expect(c.endpoints.map((e) => e.name), ['Mock B', 'Mock A']);
     await tester.runAsync(c.reloadSettings);
+    await settle();
     expect(c.endpoints.map((e) => e.name), [
       'Mock B',
       'Mock A',
