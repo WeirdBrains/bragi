@@ -40,6 +40,7 @@ pub mod pools;
 pub mod project;
 pub mod prompt_history;
 pub mod reactions;
+pub mod record;
 pub mod secrets;
 pub mod sessions;
 pub mod shell;
