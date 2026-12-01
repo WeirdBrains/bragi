@@ -7,6 +7,7 @@ import 'api/bragi.dart';
 import 'api/code.dart';
 import 'api/on_device.dart';
 import 'api/video.dart';
+import 'api/voice.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -59,6 +60,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AttachmentView dco_decode_box_autoadd_attachment_view(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -453,6 +457,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShellEventView dco_decode_shell_event_view(dynamic raw);
 
   @protected
+  SpeechOut dco_decode_speech_out(dynamic raw);
+
+  @protected
   StateView dco_decode_state_view(dynamic raw);
 
   @protected
@@ -481,6 +488,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrainingRunView dco_decode_training_run_view(dynamic raw);
+
+  @protected
+  TranscriptOut dco_decode_transcript_out(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -525,6 +535,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VideoProbeView dco_decode_video_probe_view(dynamic raw);
 
   @protected
+  VoiceSummaryView dco_decode_voice_summary_view(dynamic raw);
+
+  @protected
   WakeView dco_decode_wake_view(dynamic raw);
 
   @protected
@@ -567,6 +580,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AttachmentView sse_decode_box_autoadd_attachment_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -1041,6 +1059,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShellEventView sse_decode_shell_event_view(SseDeserializer deserializer);
 
   @protected
+  SpeechOut sse_decode_speech_out(SseDeserializer deserializer);
+
+  @protected
   StateView sse_decode_state_view(SseDeserializer deserializer);
 
   @protected
@@ -1071,6 +1092,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrainingRunView sse_decode_training_run_view(SseDeserializer deserializer);
+
+  @protected
+  TranscriptOut sse_decode_transcript_out(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1119,6 +1143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoProbeView sse_decode_video_probe_view(SseDeserializer deserializer);
+
+  @protected
+  VoiceSummaryView sse_decode_voice_summary_view(SseDeserializer deserializer);
 
   @protected
   WakeView sse_decode_wake_view(SseDeserializer deserializer);
@@ -1173,6 +1200,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_attachment_view(
+    AttachmentView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
@@ -1775,6 +1808,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_speech_out(SpeechOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_state_view(StateView self, SseSerializer serializer);
 
   @protected
@@ -1818,6 +1854,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     TrainingRunView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_transcript_out(TranscriptOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -1882,6 +1921,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_video_probe_view(
     VideoProbeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_voice_summary_view(
+    VoiceSummaryView self,
     SseSerializer serializer,
   );
 

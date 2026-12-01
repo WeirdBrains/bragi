@@ -510,7 +510,7 @@ pub(crate) fn attachment_view(a: &Attachment, with_data: bool) -> AttachmentView
     AttachmentView { name: a.name.clone(), text, kind: kind.into(), mime, data: if with_data { data } else { String::new() } }
 }
 
-fn attachments(v: Vec<AttachmentView>) -> Result<Vec<Attachment>, String> {
+pub(crate) fn attachments(v: Vec<AttachmentView>) -> Result<Vec<Attachment>, String> {
     v.into_iter()
         .map(|a| match a.kind.as_str() {
             "image" | "audio" | "video" => Attachment::from_media(&a.name, &a.kind, &a.mime, &a.data).map_err(err),
