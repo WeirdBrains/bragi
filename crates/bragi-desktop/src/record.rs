@@ -77,8 +77,7 @@ impl Recorder {
             let rate = t.rate() as u64;
             let n = ((want - have) * rate / 1000) as usize;
             let start = have * rate / 1000;
-            let chunk: Vec<f32> =
-                (0..n).map(|i| ((start + i as u64) as f32 / rate as f32 * 220.0 * std::f32::consts::TAU).sin() * 0.2).collect();
+            let chunk: Vec<f32> = (0..n).map(|i| ((start + i as u64) as f32 / rate as f32 * 220.0 * std::f32::consts::TAU).sin() * 0.2).collect();
             t.push_f32(&chunk, 1);
         }
     }

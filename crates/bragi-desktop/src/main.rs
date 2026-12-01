@@ -13,10 +13,10 @@ mod audio;
 #[cfg(feature = "gui")]
 mod markdown;
 #[cfg(feature = "gui")]
+mod record;
+#[cfg(feature = "gui")]
 #[allow(dead_code)]
 mod text_input;
-#[cfg(feature = "gui")]
-mod record;
 #[cfg(feature = "gui")]
 mod theme;
 #[cfg(feature = "gui")]
