@@ -27,6 +27,14 @@ impl Form {
         Self { alongside: true, ..Self::default() }
     }
 
+    /// The empty-page OpenAI option: name and address filled in, the key and model still to type.
+    pub fn openai() -> Self {
+        let mut f = Self::add();
+        f.fields[0].set(bragi_core::OPENAI_DEFAULT_NAME);
+        f.fields[1].set(bragi_core::OPENAI_DEFAULT_URL);
+        f
+    }
+
     pub fn edit(e: &EndpointView) -> Self {
         let mut f = Self { editing: Some(e.id.clone()), alongside: e.mode == EndpointMode::Alongside, ..Self::default() };
         f.fields[0].set(&e.name);

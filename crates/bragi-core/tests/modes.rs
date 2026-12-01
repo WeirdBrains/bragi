@@ -32,20 +32,23 @@ async fn a_plan_and_code_turns_are_one_conversation() {
     let id = h.conversation_id.clone();
 
     // Code: the ask and its answer, then a shell run, recorded in the same conversation.
+    // Build them in order: the store sorts messages by time, then id, so an answer
+    // constructed first can sort ahead of the ask when now_ms() ticks between them.
+    let make = ChatMessage::new(Role::User, "make it", Mode::Code);
     let mut answer = ChatMessage::new(Role::Assistant, "Made hello.py.", Mode::Code);
     answer.reasoning = "one file".into();
     answer.model = Some("mock-1".into());
-    let got = core
-        .record(
-            Some(&id),
-            vec![ChatMessage::new(Role::User, "make it", Mode::Code), answer, ChatMessage::new(Role::User, "$ python hello.py\nhello", Mode::Code)],
-        )
-        .unwrap();
+    let mut shell = ChatMessage::new(Role::User, "$ python hello.py\nhello", Mode::Code);
+    let t = make.at_ms;
+    answer.at_ms = t + 1;
+    shell.at_ms = t + 2;
+    let got = core.record(Some(&id), vec![make, answer, shell]).unwrap();
     assert_eq!(got, id);
     let c = core.conversation(&id).unwrap();
     let modes: Vec<Mode> = c.messages.iter().map(|m| m.mode).collect();
     assert_eq!(modes, [Mode::Chat, Mode::Chat, Mode::Code, Mode::Code, Mode::Code]);
-    assert_eq!(c.messages[3].reasoning, "one file");
+    let made = c.messages.iter().find(|m| m.text == "Made hello.py.").expect("code answer");
+    assert_eq!(made.reasoning, "one file");
 
     // Back in chat: the model gets the plan and the code turns, roles alternating.
     let mut h = core.send_to(Some(&id), "what next?", None, Vec::new(), Some(target)).unwrap();

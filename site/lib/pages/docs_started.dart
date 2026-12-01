@@ -4,9 +4,10 @@ import '../components/layout.dart';
 import '../site.dart';
 
 const _html = r'''
-<p>Bragi is the chat app for your own <a href="${ymirSite}">Ymir</a> cloud. This guide covers getting the app, linking it to
-your Weirdnet identity, and chatting. You need a running Ymir pool first: follow the
-<a href="${ymirGuide}">Ymir deployment guide</a>, steps 1 and 2.</p>
+<p>Bragi is the chat app for your own <a href="${ymirSite}">Ymir</a> cloud, and it can also chat through an
+OpenAI-compatible API with no Ymir link. This guide covers getting the app, connecting an API or linking it to
+your Weirdnet identity, and chatting. A Ymir link is optional: if you want one, follow the
+<a href="${ymirGuide}">Ymir deployment guide</a>, steps 1 and 2, first.</p>
 <p><strong>What is released.</strong> Bragi ${version} has downloads for Linux, macOS, Windows, Android and iOS on the
 <a href="${download}">Download</a> page. The Android apks are signed with a debug key and the iOS ipa is unsigned, for
 sideloading; Bragi is not on a store.</p>
@@ -23,12 +24,23 @@ cargo run -p bragi-desktop                       # `bragi` alone is the terminal
 <p>The desktop app keeps its identity and history in a folder you can move with <code>--home DIR</code> or the
 <code>BRAGI_HOME</code> environment variable.</p>
 
+<h2 id="setup">Connect OpenAI or link Ymir</h2>
+<p>The first time you open Bragi, it says <em>Connect Bragi</em> and offers two ways to start. This page only appears
+when there is no Ymir link and no OpenAI connection.</p>
+<p><strong>Connect OpenAI:</strong> tap <strong>Connect OpenAI</strong>, enter your API key, and optionally a base URL
+(it defaults to <a href="https://api.openai.com/v1"><code>https://api.openai.com/v1</code></a>) and a model. Chat starts at once. You can add a Ymir link later
+in Settings. In the terminal app, press <code>o</code> on the setup screen (or add an endpoint in Settings with Ctrl-P).
+The key is stored the way Bragi already stores secrets, and is never shown again.</p>
+<p><strong>Link Ymir:</strong> tap <strong>Link Ymir</strong> and follow the steps below. You can add an OpenAI
+endpoint later in Settings.</p>
+
 <h2 id="link">Link Bragi to your Weirdnet</h2>
 <p>Bragi joins your Weirdnet identity like any of your devices, and it needs a device that is already linked (Ymir
-or another Bragi) to admit it. Either side can show the code.</p>
+or another Bragi) to admit it. Either side can show the code. You can skip this if you only want an OpenAI-compatible
+API.</p>
 <p><strong>Bragi shows the code:</strong></p>
 <ol>
-<li>Open Bragi. It says <em>Link Bragi to your Weirdnet</em>. Tap <strong>Show a link code</strong>.</li>
+<li>Open Bragi. It says <em>Connect Bragi</em>. Tap <strong>Link Ymir</strong>.</li>
 <li>Bragi shows a <code>weirdnet-bragi://link/…</code> code, as text and as a QR code. Press <strong>Copy code</strong> (it says <em>Copied</em> for a moment) to put it on the clipboard, on the desktop and on the phone. Bragi on the desktop also prints the code to its standard output when it shows it, so you can pick it up from a terminal too. The code works for two minutes.</li>
 <li>On a Ymir device that is already in the pool, run <code>ymirctl pool add 'weirdnet-bragi://link/…'</code>. In another linked Bragi, open it as a code from another device.</li>
 <li>Bragi shows <em>Do both screens show this code?</em> and six digits, and the other device shows the same six. Compare them. If they match, tap <strong>They match</strong>. If not, tap <strong>They don't</strong> and start again.</li>
@@ -62,7 +74,8 @@ device that shares chats with it needs Bragi 0.14.0 or newer (older ones can't o
 <li>Bragi lists the chat models offered by every inference node in your pool, warm ones first. If the list is empty, check that a device in the pool runs the Ymir <code>inference</code> role (<code>ymirctl status</code>) and that Bragi can reach it (see <em>Nodes on another network</em> above).</li>
 <li>Pick a model and ask. The answer streams in token by token.</li>
 <li><strong>Stop</strong> cancels the request and keeps what arrived; <strong>Continue</strong> picks the answer up again. A real model may rephrase a little at the seam.</li>
-<li>History is saved on the device, one file per conversation. It syncs between your linked devices.</li>
+<li>History is saved on the device. If you are linked, it syncs between your devices; if you only use an OpenAI
+endpoint, it stays on this device until you later link.</li>
 </ul>
 <p>Phones are reachable only while the app is open, and Bragi needs the Ymir pool to be reachable over Weirdnet, either on
 the same network or through a relay.</p>

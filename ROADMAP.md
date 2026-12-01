@@ -38,7 +38,7 @@ Weirdnet crates: `weirdnet-agent`.
 
 ## B6 Your own endpoints (Done)
 
-Any OpenAI-compatible server, with an optional API key, next to the Weirdnet pool or as a fallback when it is down. Settings add, edit, delete, test and reorder both Weirdnet links and endpoints; keys are sealed on the device and never synced. Each chat is bound to one target and keeps its own history, and chats nest in folders. Built in the core, the Flutter app (desktop and phone) and the GPUI desktop shell.
+Any OpenAI-compatible server, with an optional API key, next to the Weirdnet pool or as a fallback when it is down. Settings add, edit, delete, test and reorder both Weirdnet links and endpoints; keys are sealed on the device and never synced. Each chat is bound to one target and keeps its own history, and chats nest in folders. Built in the core, the Flutter app (desktop and phone) and the GPUI desktop shell. A Ymir link is optional: the first-run page offers Connect OpenAI beside Link Ymir, and chat, history and the picker work with only an endpoint.
 
 Weirdnet crates: `weirdnet-agent`.
 

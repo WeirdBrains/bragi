@@ -123,6 +123,20 @@ impl BragiView {
 
     // ---- endpoints ------------------------------------------------------------------------
 
+    /// The empty-page OpenAI option: name and address filled in, key and model still to type.
+    pub fn openai_form(&mut self, cx: &mut Context<Self>) {
+        self.endpoint_form(None, cx);
+        let f = &self.fields;
+        let (n, u, k) = (f.name.clone(), f.url.clone(), f.key.clone());
+        self.set(&n, bragi_core::OPENAI_DEFAULT_NAME, cx);
+        self.set(&u, bragi_core::OPENAI_DEFAULT_URL, cx);
+        k.update(cx, |i, cx| i.configure("API key", true, cx));
+        if let Some(Form::Endpoint { mode, .. }) = &mut self.prefs.form {
+            *mode = bragi_core::EndpointMode::Alongside;
+        }
+        cx.notify();
+    }
+
     pub fn endpoint_form(&mut self, id: Option<&str>, cx: &mut Context<Self>) {
         let e = id.and_then(|id| self.prefs.endpoints.iter().find(|e| e.id == id)).cloned();
         let f = &self.fields;

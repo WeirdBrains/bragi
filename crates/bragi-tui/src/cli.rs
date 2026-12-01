@@ -502,7 +502,7 @@ fn status(s: &Session) -> Result<(), String> {
     let st = core.state();
     let pair = match &st.pair {
         PairState::Linked { device, .. } => format!("linked (device {device})"),
-        PairState::Unpaired => "not linked: run `bragi-tui link`".into(),
+        PairState::Unpaired => "not linked and no OpenAI endpoint: run `bragi-tui link`, or add an endpoint in Settings (Ctrl-P)".into(),
         PairState::Failed { message } => format!("failed: {message}"),
         _ => "linking".into(),
     };

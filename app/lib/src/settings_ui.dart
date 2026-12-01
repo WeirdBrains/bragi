@@ -323,29 +323,43 @@ Future<void> showEndpointDialog(
   BuildContext context,
   BragiController c, {
   EndpointView? existing,
+  bool openai = false,
 }) {
   return showDialog<void>(
     context: context,
-    builder: (_) => _EndpointDialog(controller: c, existing: existing),
+    builder: (_) =>
+        _EndpointDialog(controller: c, existing: existing, openai: openai),
   );
 }
 
 class _EndpointDialog extends StatefulWidget {
-  const _EndpointDialog({required this.controller, this.existing});
+  const _EndpointDialog({
+    required this.controller,
+    this.existing,
+    this.openai = false,
+  });
 
   final BragiController controller;
   final EndpointView? existing;
+  final bool openai;
 
   @override
   State<_EndpointDialog> createState() => _EndpointDialogState();
 }
 
 class _EndpointDialogState extends State<_EndpointDialog> {
-  late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _url = TextEditingController(text: widget.existing?.baseUrl ?? '');
+  late final _name = TextEditingController(
+    text: widget.existing?.name ?? (widget.openai ? 'OpenAI' : ''),
+  );
+  late final _url = TextEditingController(
+    text:
+        widget.existing?.baseUrl ??
+        (widget.openai ? 'https://api.openai.com/v1' : ''),
+  );
   final _key = TextEditingController();
   late final _model = TextEditingController(text: widget.existing?.model ?? '');
-  late bool _alongside = (widget.existing?.mode ?? 'fallback') == 'alongside';
+  late bool _alongside =
+      widget.openai || (widget.existing?.mode ?? 'fallback') == 'alongside';
   late bool _enabled = widget.existing?.enabled ?? true;
   bool _clearKey = false;
   bool _obscure = true;
@@ -421,7 +435,11 @@ class _EndpointDialogState extends State<_EndpointDialog> {
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
     return AlertDialog(
-      title: Text(editing ? 'Edit endpoint' : 'Add endpoint'),
+      title: Text(
+        editing
+            ? 'Edit endpoint'
+            : (widget.openai ? 'Connect OpenAI' : 'Add endpoint'),
+      ),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(

@@ -2,6 +2,32 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-01 13:10 EST: Android release key and TestFlight script (`feat/android-signing`)
+
+Michael (12-01): "You can use the team signed in on my mac for testflight. Generate some keys for the Android side".
+
+- **Android upload key.** A new PKCS12 keystore (RSA 4096, alias `upload`, valid 10000 days) was made on the dev box and kept outside the repository, with a copy in the agent's private store. Certificate SHA-256 `FC:B7:61:A6:45:5F:3A:33:9A:4F:9A:69:8C:00:49:A0:63:26:55:E1:AD:10:B3:09:96:FF:D5:E8:D1:F3:1F:CC`, SHA-1 `5B:78:82:8D:B5:92:54:7A:62:95:3A:1D:8B:D0:E4:09:EB:AC:01:BF`. The four repository secrets the release workflow already reads (`BRAGI_ANDROID_KEYSTORE_BASE64`, `BRAGI_ANDROID_KEYSTORE_PASSWORD`, `BRAGI_ANDROID_KEY_ALIAS`, `BRAGI_ANDROID_KEY_PASSWORD`) are now set, so the next tagged release signs its apks and builds the `aab` with it. Nothing secret is in git or in these docs.
+- **Gradle.** `app/android/app/build.gradle.kts` reads `key.properties` or the `BRAGI_ANDROID_*` environment variables (before: `key.properties` only; `dist-android.sh` wrote that file). Debug signing is still the fallback. `.gitignore` already covered `key.properties`, `*.jks` and `*.keystore`.
+- **TestFlight.** `scripts/testflight-ios.sh archive|upload` archives and signs the iOS app with the Apple team named by `BRAGI_APPLE_TEAM_ID` and, for `upload`, sends it to App Store Connect with Xcode's signed-in account (no API key). It has not been run: it would register the App ID and create a distribution certificate in the team, and the app record has to exist first.
+- Docs: [docs/RELEASES.md](docs/RELEASES.md) "Android signing" (key, CI, backup, rotation, Play App Signing) and "TestFlight"; CHANGELOG Unreleased.
+- Checks: `flutter build apk --release --target-platform android-arm64` with only the environment variables set produced an apk whose `apksigner verify --print-certs` shows the SHA-256 above (and the debug certificate when they are unset); `bash -n` on the new script; `check_links.py` and `gen_roadmap.py --check` passed. The iOS script was not run, and the Rust, Flutter and CI-wide suites were not re-run: no Rust or Dart code changed.
+
+**Left for Michael:** create the app record `org.weirdbrains.bragi` in App Store Connect on the paid team, then run the script on the Mac; enrol the Android app in Play App Signing and upload the first `aab` to internal testing; decide the export-compliance answer (`ITSAppUsesNonExemptEncryption`); keep a second private copy of the Android keystore and password.
+
+**Next:** release v0.20.0 once Michael agrees (it will be the first release signed with the new key).
+
+## 2026-12-01 12:25 EST: optional Ymir link merged (`feat/ymir-optional`)
+
+Michael (12-01): "Go ahead and finish the ymir-optional and merge it first". A Ymir / Weirdnet link is optional: the first-run page in every shell offers Connect OpenAI (API key, optional base URL, model) and Link Ymir, chat, history and the target picker work with only an OpenAI-compatible endpoint, and unlinked history stays on the device until it is linked (see the 2026-11-30 entries below). Finished here:
+- `crates/bragi-core/tests/modes.rs`: the code turns are built in time order with explicit times, so the store's sort (time, then id) can't put the answer before the ask when the clock ticks between them (an uncommitted fix left on the branch, now committed).
+- Merged main (the voice work, 5a026a2) into the branch; only CHANGELOG and HANDOFF conflicted (both kept).
+- `flutter analyze`'s one info (an `if` without braces in the QR painter) fixed.
+- `app/test/settings_test.dart`: the settings test waited a fixed number of turns after each save, reorder, edit and delete, and failed on a loaded machine; it now waits for the result (and `settle` gives 30 turns).
+
+**Checks:** `cargo fmt --all --check`; `cargo clippy -D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features` (all clean); `cargo test --locked --workspace --no-fail-fast`: 51 suites, 431 passed, 0 failed, 6 ignored. `flutter analyze`: no issues; `flutter test --dart-define=BRAGI_DEMO=true` against the branch's bridge: 27 passed (with `setup_test`). The [Platforms workflow](https://github.com/WeirdBrains/bragi/actions/runs/46690743046) passed on the branch (desktop on macOS and Windows, and iOS). No release.
+
+**Next:** cut v0.20.0 (optional Ymir link and voice) when Michael says so.
+
 ## 2026-12-01 10:25 EST: voice to text and text to voice in every shell, live speech through Ymir (`feature/ymir-vtt-ttv`)
 
 Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in"; (12-01): "Resume then complete anything outstanding". Built on weirdnet-agent 0.5.11 (the `Transcribe`/`Speak` purposes, `SpeechProfile`, `Pool::transcribe`/`speak`) and weirdnet-openai 0.2.5's audio API (Ymir's speech contract). It goes out with the next release.
@@ -28,6 +54,52 @@ Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in"; (12-01
 
 **Next:** a live transcription through Ymir, then microphone input.
 
+## 2026-11-30 20:35 EST: stopped by Michael before merge/release (feat/ymir-optional)
+
+- State: branch feat/ymir-optional at e0a3a40, CI green. Local checks on the dev box all passed (workspace tests, clippy -D warnings, Flutter setup_test). Not merged; main still at v0.19.1 (7e715dc). No v0.20.0 tag.
+- Feature: Ymir optional. First-run page offers Connect OpenAI and Link Ymir; shown only when no link AND no OpenAI connection (a ready on-device model also skips it). Unlinked history stays local and is imported on later link.
+- Next: merge --no-ff to main, release v0.20.0 per the shared [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md) (pattern: v0.19.1 commits 85815ec release, 6968a46 packaging/site, 7e715dc HANDOFF): workflow, assets, TAUR, site latestVersion + feature text.
+- Keep: the dev box ensure.rs stash; feat/cert-only-default WIP (0a5768f) untouched. Yield to Infra builds on the dev box.
+
+## 2026-11-30 20:14 EST: optional Ymir local checks passed
+
+`9876551` on [`feat/ymir-optional`](https://github.com/WeirdBrains/bragi/tree/feat/ymir-optional). A Ymir / Weirdnet link is optional (see the earlier entry on this branch). These checks ran on that commit:
+
+- `cargo fmt --all --check` passed.
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` passed.
+- `cargo test --locked --workspace` passed (414 tests, 6 ignored).
+- Flutter `setup_test` passed (`BRAGI_BRIDGE_LIB` pointed at the debug `libbragi_bridge.so`): the first-run page offers Connect OpenAI and Link Ymir, and hides once an OpenAI endpoint is saved.
+
+The [Platforms workflow](https://github.com/WeirdBrains/bragi/actions/runs/46550653966) (desktop on macOS and Windows, and iOS) was started on this commit and had not finished when this was written.
+
+**Next:** merge to main (`--no-ff`) once Platforms is green, then cut v0.20.0 (release workflow, assets, TAUR, site).
+
+## 2026-11-30 18:51 EST: serve sessions test matches local unlinked history
+
+`6873b24` on `feat/ymir-optional`. `GET /v1/sessions` on an unlinked device now returns 200 and an empty list (history is local until a later link), not 503 `not_paired`. The bragi-serve manage test was updated. clippy `-D warnings` and the full bragi-core suite passed; the workspace suite stopped on this test. The Flutter setup test has not run.
+
+**Next:** re-run the workspace suite and the Flutter setup test, merge to main, cut the Bragi release.
+
+## 2026-11-30 18:23 EST: unlinked targets() test matches the new picker
+
+`311b7d2` on `feat/ymir-optional`. `settings_add_edit_reorder_delete` expected one target (the pool) after both endpoints were fallbacks. Unlinked, fallbacks stay in the picker and the pool is omitted, so the length is 2. The assertion and message were updated. The full bragi-core suite, clippy, the workspace suite and the Flutter setup test have not been re-run yet (the dev box was offline after the edit).
+
+**Next:** re-run those tests, merge to main, cut the Bragi release (assets, TAUR, site).
+
+## 2026-11-30 11:50 EST: unlinked OpenAI test compile fix
+
+`a3afa64` on `feat/ymir-optional`. The new unlinked-endpoint test used `unwrap_err()`, which needs `ChatHandle: Debug`. It now uses `.err().unwrap()`, like the existing unpaired send test. The focused `cargo test -p bragi-core --offline unlinked_` failed to compile with E0277 (~35 minutes at nice 19 while Infra held the heavy-build lock). The tests have not been re-run yet.
+
+**Next:** re-run those tests, clippy, the full suite and the Flutter setup test, then merge and release.
+
+## 2026-11-30 11:26 EST: Ymir link is optional (WIP on feat/ymir-optional)
+
+`d5bb2c0` on `feat/ymir-optional` (not merged). A Ymir / Weirdnet link is no longer required. The first-run page in the desktop app, the terminal app and the Flutter apps offers Connect OpenAI (API key, optional base URL, model; defaults to [https://api.openai.com/v1](https://api.openai.com/v1), offered alongside the pool) and Link Ymir, and is shown only when there is no link and no OpenAI connection (an on-device model that is ready also skips it). Chat, the target picker and history work with only an OpenAI-compatible endpoint. Unlinked conversations are kept as local JSON files and are imported onto the context store when the device later links. The default target is the first enabled endpoint (alongside first) when the pool cannot be reached. Docs, README, CHANGELOG, the getting-started site page and the Android scenario script were updated.
+
+**Checks:** `cargo fmt` and `dart format` ran. `cargo test -p bragi-core --offline unlinked_` was started at nice 19 with `-j 2` (Infra holds `/mnt/ext1/scratch/heavy-build.lock` for a Ymir release cut) and had not finished when this was written. clippy, the full workspace suite and the Flutter `setup_test` have not run. No release.
+
+**Next:** finish those tests, merge to main (standing approval), cut the Bragi release (assets, TAUR, site) with a HANDOFF after each change.
+
 ## 2026-11-29 14:40 EST: v0.19.1 published, signed and on TAUR; live video check passes without max_frames
 
 [v0.19.1](https://github.com/WeirdBrains/bragi/releases/tag/v0.19.1) (`release: v0.19.1`, 85815ec, tag `v0.19.1`, cut on main 72d5598) fixes `/v1/code/chat` frame planning. Frame times stop at the clip's last decodable frame, and frames are capped at the model's frames per minute times the clip length (still within `max_images` and the context). 0.19.0 planned 94 frames for a 4 s clip, and the last one fell after the last frame. When ffmpeg returns no frame, the error now says so ("ffmpeg returned no frame of NAME at [mm:ss.d]") instead of an mjpeg encoder message. Regression tests use a 4 s, 24 fps clip (core and serve, plus an ignored real-ffmpeg test). A further test checks that a reported image cost wins over the estimate for a video model (Ymir 0.25 reports Qwen3-VL's 32 px patches and at most 16384 tokens per image), and the chip then doesn't say "frame cost estimated". fmt, clippy `-D warnings` and `cargo test --workspace` passed in the cut. Platforms passed on both branches before their `--no-ff` merges. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46294716618) passed. All 41 files were scanned: they hold only the public packager address, with no host paths or tokens. The six Arch `.pkg.tar.zst` files were gpg-signed on the signing machine with `E05FF9A93D096A3B2EC58E59EBB13A175E6D2B42` (each gave "Good signature", and the key stayed there). The release has 48 files, and `assets 0.19.1` passed. bragi-bin, Nix `release.json` and the site are at 0.19.1 (6968a46; Nix and Pages are green). TAUR has bragi-bin 0.19.1-1 (dry run first), and the signing machine runs it.
@@ -52,11 +124,11 @@ Tests: a 5000-piece interleaved stream kept whole; a 40 KB thinking kept whole t
 
 **Next:** release v0.19.0.
 
-## 2026-11-29 09:28 EST: Kokoro speech through Ymir worked after alien-blue got the inference role
+## 2026-11-29 09:28 EST: Kokoro speech through Ymir worked after the dev box got the inference role
 
-Michael added the inference role on alien-blue and restarted ymird 0.24.0 (roles are now model, inference, and app). The pool catalog lists `kokoro-82m` as purpose `speak` (`ymirctl status`, `ymirctl models`, and `GET /v1/models` `weirdnet.purpose`). After the restart Kokoro was unloaded; `ymirctl load` refuses speakers (`use /v1/audio/speech (or ymirctl speak)`). `ymirctl speak -m kokoro-82m --voice af_heart` loaded it and wrote a valid WAV (PCM s16le, mono, 24 kHz, 3.025 s).
+Michael added the inference role on the dev box and restarted ymird 0.24.0 (roles are now model, inference, and app). The pool catalog lists `kokoro-82m` as purpose `speak` (`ymirctl status`, `ymirctl models`, and `GET /v1/models` `weirdnet.purpose`). After the restart Kokoro was unloaded; `ymirctl load` refuses speakers (`use /v1/audio/speech (or ymirctl speak)`). `ymirctl speak -m kokoro-82m --voice af_heart` loaded it and wrote a valid WAV (PCM s16le, mono, 24 kHz, 3.025 s).
 
-`bragi serve` 0.18.0 was started on `127.0.0.1:4877` (already-linked "Bragi on alien-blue") and then stopped. Bragi 0.18.0 has no `/v1/audio/speech` of its own; it lists `kokoro-82m` as warm. `POST http://127.0.0.1:8484/v1/audio/speech` (same model, voice, and the earlier chat reply) also returned a valid 3.025 s WAV. Files: `/workspace/bragi-speech-run/ymirctl-speak.wav` and `bragi-path-speech.wav`. No other pool model was loaded, unloaded, or moved. Video was not run (still needs approval). Kokoro was left loaded.
+`bragi serve` 0.18.0 was started on `127.0.0.1:4877` (already-linked "Bragi on the dev box") and then stopped. Bragi 0.18.0 has no `/v1/audio/speech` of its own; it lists `kokoro-82m` as warm. `POST http://127.0.0.1:8484/v1/audio/speech` (same model, voice, and the earlier chat reply) also returned a valid 3.025 s WAV. No other pool model was loaded, unloaded, or moved. Video was not run (still needs approval). Kokoro was left loaded.
 
 **Next:** video still waits on a vLLM model with `video = true` and Michael's OK.
 
@@ -96,9 +168,9 @@ From the node used for the run, `ymirctl` (0.20.0, same as the running ymird) sh
 
 `release: v0.18.0` (`18a7f76`, tag `v0.18.0`, cut on main `1a3215e`, app `0.18.0+23`): Ymir server links are cert-only by default (`--full-identity` opts out), macOS is Apple Silicon only, weirdnet-agent 0.5.11, backends 0.4.11, model 0.5.5. The cut's fmt, clippy `-D warnings` and `cargo test --workspace` passed; main's Pages run was green on `1a3215e`, and Editor extension is green on the tag. The [Release workflow](https://github.com/WeirdBrains/bragi/actions/runs/46148602674) passed on every job on the first run (Linux x86_64 and ARM64, macOS Apple Silicon with no Intel slice, Windows x86_64 and ARM64, Android, iOS). The 41 files were downloaded and scanned: no host names, home paths or names beyond the placeholders (`/home/user`, `/Users/user`); the only runner path is GPUI's embedded `shaders.metallib` build path in the macOS binary, as in earlier releases.
 
-**Still to do (needs the signing machine):** the six Arch `.pkg.tar.zst` files must be gpg-signed on alien-blue (key in [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md); the key never leaves it) and their `.sig` uploaded, which the release script requires before `github`; the machine was offline for an OS upgrade when this was cut. Then: `weirdnet_release.py github 0.18.0`, `assets 0.18.0`, the bragi-bin PKGBUILD and `.SRCINFO` at 0.18.0, `packaging/nix/release.json`, `taur 0.18.0` (dry run first), and the site's `latestVersion` (so the download page doesn't link to files that don't exist yet). The downloaded files are kept on the dev box in `bragi-release-0.18.0/` beside the checkout (not `dist/`).
+**Still to do (needs the signing machine):** the six Arch `.pkg.tar.zst` files must be gpg-signed on the dev box (key in [AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md); the key never leaves it) and their `.sig` uploaded, which the release script requires before `github`; the machine was offline for an OS upgrade when this was cut. Then: `weirdnet_release.py github 0.18.0`, `assets 0.18.0`, the bragi-bin PKGBUILD and `.SRCINFO` at 0.18.0, `packaging/nix/release.json`, `taur 0.18.0` (dry run first), and the site's `latestVersion` (so the download page doesn't link to files that don't exist yet). The downloaded files are kept on the dev box in `bragi-release-0.18.0/` beside the checkout (not `dist/`).
 
-**Next:** finish the release when alien-blue is back.
+**Next:** finish the release when the dev box is back.
 
 ## 2026-11-28 10:15 EST: Weirdnet pins bumped (merged `chore/bump-pins`)
 
@@ -178,10 +250,10 @@ The rest of the B4 "Next" item: the engine in the phone release builds. It goes 
 - [packaging/fdroid/org.weirdbrains.bragi.yml](packaging/fdroid/org.weirdbrains.bragi.yml): a note that builds after 0.16.1 need `cmake` (llama.cpp) in `sudo`.
 - Docs: [CHANGELOG.md](CHANGELOG.md), [docs/RELEASES.md](docs/RELEASES.md), [roadmap.toml](roadmap.toml) B4 ([ROADMAP.md](ROADMAP.md), site regenerated), [docs/design/video.md](docs/design/video.md) (stale "Not yet" items done since: CI-built ffmpeg, the Flutter stored-clips switch, clip pruning).
 
-**Checks (alien-blue):**
+**Checks (the dev box):**
 - `cargo build -p bragi-bridge --target aarch64-linux-android --features on-device` with NDK 28.2 (Flutter's) and API 24: llama.cpp builds; without the static libc++ the library NEEDED `libc++_shared.so`, with it only `liblog`, `libdl`, `libm`, `libc`.
 - `flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=BRAGI_DEMO=true` through the hook: the bridge has the engine, no `libc++_shared.so`, and the leak scan finds nothing in it (paths are `/cargo/...`, `/build/bragi/...`). The only hit in the apk was `libapp.so` (Dart's AOT snapshot keeps this machine's source paths for a local build; CI builds have the runner's).
-- That apk on a throwaway headless emulator (`scripts/android-scenario.sh`, its own AVD under the scratch dir, Android 37 x86_64): the bridge loads, and pairing, the model list, an answer, stop and the stopped state passed; step 8 (Continue, a fixed `sleep 6`) saw 1 complete answer instead of 2 while alien-blue's load average was about 60. Not rerun.
+- That apk on a throwaway headless emulator (`scripts/android-scenario.sh`, its own AVD under the scratch dir, Android 37 x86_64): the bridge loads, and pairing, the model list, an answer, stop and the stopped state passed; step 8 (Continue, a fixed `sleep 6`) saw 1 complete answer instead of 2 while the dev box's load average was about 60. Not rerun.
 - Rust and Flutter: as in the macOS/Windows entry, plus `flutter analyze` (no issues). `flutter test --dart-define=BRAGI_DEMO=true`: every test passed but `settings_test.dart`, the known timing flake (it fails at a different line each run, 1 or 2 of 3 runs alone; it passed once in 3 here). A `settle()` that waits for the controller to be quiet didn't fix it (failures at lines 237, 267, 398, 430: taps and finds, not only state), so it was reverted; the flake needs a closer look.
 
 **Left:** the engine not run with real weights on a phone; the settings_test flake.
@@ -199,7 +271,7 @@ Michael (11-27): "Go on through the Bragi features". The first of the B4 "Next" 
 - [.github/workflows/release.yml](.github/workflows/release.yml): macOS and Windows pass `BRAGI_FEATURES: on-device`. macOS checks both slices have the engine and link Metal and have no runner path; Windows checks both exes have the engine and none of `GITHUB_WORKSPACE`, the profile or `runneradmin`. GPUI's build embeds its compiled `shaders.metallib`, which records the metallib command with its build-dir paths (`target/<triple>/release/build/gpui_apple/<hash>/out`); that comes from the GPUI git dependency, was in earlier releases too, and is reported as a warning, any other runner path fails the job.
 - Docs: [CHANGELOG.md](CHANGELOG.md), [docs/RELEASES.md](docs/RELEASES.md), [roadmap.toml](roadmap.toml) B4 ([ROADMAP.md](ROADMAP.md) and the site regenerated).
 
-**Checks (alien-blue, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf47`, `flock`/`nice`/`ionice`, `-j 6`):** `cargo fmt --all --check`; `cargo clippy -D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features`; `cargo test --workspace --no-fail-fast` (387 passed, 0 failed, 5 ignored, 47 suites); `actionlint`; the site's link and roadmap checks. The macOS and Windows builds can only run in CI.
+**Checks (the dev box, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf47`, `flock`/`nice`/`ionice`, `-j 6`):** `cargo fmt --all --check`; `cargo clippy -D warnings` on `--workspace --all-targets`, `-p bragi-desktop --features on-device`, `-p bragi-bridge --features on-device` and `-p bragi-desktop --no-default-features`; `cargo test --workspace --no-fail-fast` (387 passed, 0 failed, 5 ignored, 47 suites); `actionlint`; the site's link and roadmap checks. The macOS and Windows builds can only run in CI.
 
 **Left:** GPUI's metallib build path (upstream, in the gpui dependency); the engine not run with real weights on a Mac or a Windows machine.
 
@@ -215,12 +287,12 @@ Michael (11-27) asked for this after the release. It goes out with the next rele
 - No build paths in the bundles: ffmpeg compiles its configure line into the binary, so build-ffmpeg.sh now uses a fixed `--prefix=/usr/local` with `DESTDIR` and an in-tree build (no `-ffile-prefix-map` on the line); the dist scripts pass `-ffile-prefix-map` in `CFLAGS`/`CXXFLAGS` for llama.cpp's C/C++. Fixed the `FFMPEG_CROSS` example in build-ffmpeg.sh (it's split on spaces, so quoting doesn't work).
 - Docs: [CHANGELOG.md](CHANGELOG.md), [docs/design/video.md](docs/design/video.md), [docs/RELEASES.md](docs/RELEASES.md), [roadmap.toml](roadmap.toml) B4 ([ROADMAP.md](ROADMAP.md), site regenerated).
 
-**Checks (alien-blue):**
+**Checks (the dev box):**
 - `actionlint` on every workflow (clean), `cargo fmt --all --check`, `bash -n` on the scripts, the site link and roadmap checks.
 - `cargo clippy -D warnings`: `--workspace --all-targets`, `-p bragi-desktop --features on-device --all-targets`, and `-p bragi-desktop --no-default-features --features on-device --all-targets`.
 - `scripts/dist-linux.sh` end to end (x86_64, no nfpm here, so archives only), with a fresh `build-ffmpeg.sh` build and llama-cpp-sys rebuilt from clean. Both binaries have the engine (`ldd`: libstdc++, libgcc_s, libc, libm, plus the GUI libraries). Both tarballs bundle ffmpeg 9.0.2 (no libraries beyond libc/libm). The leak scan of the archives found 0 hits.
 - `cargo test --workspace`: no Rust code changed here; main's suite passed in the v0.16.1 cut.
-- The macOS and Windows steps can't run on alien-blue (it has no macOS and no pwsh), so they were checked only in CI (above).
+- The macOS and Windows steps can't run on the dev box (it has no macOS and no pwsh), so they were checked only in CI (above).
 
 **Next:** the engine in the macOS (Metal), Windows and phone release builds, then the next release.
 ## 2026-11-27 08:25 EST: v0.16.0 tagged (its builds failed), v0.16.1 released
@@ -239,16 +311,16 @@ Michael (11-27) asked for this after the release. It goes out with the next rele
 
 Michael (11-27) approved the live check with a test grant. B7 is **done**: its last item was a check against a real Ymir node.
 
-**How:** [crates/bragi-core/examples/b7_real_node.rs](crates/bragi-core/examples/b7_real_node.rs), a headless Bragi core with throwaway state on alien-blue, dialing Ymir on alien-blue over Tailscale. `ymirctl pool add` on alien-blue linked it as "Bragi B7 test" (peer `…nNe9bp`); afterwards `ymirctl pool revoke` revoked it and its data folder (with its copy of the identity) was deleted by exact path. No `node.toml`, grant or model of anyone else changed; the pulled and uploaded test models were removed.
+**How:** [crates/bragi-core/examples/b7_real_node.rs](crates/bragi-core/examples/b7_real_node.rs), a headless Bragi core with throwaway state on the dev box, dialing Ymir on the dev box over Tailscale. `ymirctl pool add` on the dev box linked it as "Bragi B7 test" (peer `…nNe9bp`); afterwards `ymirctl pool revoke` revoked it and its data folder (with its copy of the identity) was deleted by exact path. No `node.toml`, grant or model of anyone else changed; the pulled and uploaded test models were removed.
 
-**Results (2026-11-27, real nodes m1 and m2 on ymird 0.22.0, alien-blue on 0.20.0, starbase):**
-- Overview of 9 devices in 124 ms: Ymir on alien-blue ready (3 models), Ymir on starbase ready (3), the Bragi devices "not a model node" or unreachable (offline). m1 and m2 first answered **needs owner device (unknown-device)**: they had not got the new roster yet. A minute later, after the pull, both were ready. A just-linked device can see that for a short while; nothing to fix in Bragi.
-- Training view: Ymir on alien-blue 3 runs, starbase 0, no rollouts in the pool.
-- Hub search `bartowski/SmolLM2-135M-Instruct-GGUF` against the real Hub: 1 hit, 9 fit rows in 1.5 s, "fits" on alien-blue and starbase (best f16).
-- Pull of the Q8_0 (144.8 MB) to Ymir on alien-blue: cancelled at 2.1 MB, pulled again to completion in 3.5 s (`served: false`).
+**Results (2026-11-27, real nodes m1 and m2 on ymird 0.22.0, the dev box on 0.20.0, starbase):**
+- Overview of 9 devices in 124 ms: Ymir on the dev box ready (3 models), Ymir on starbase ready (3), the Bragi devices "not a model node" or unreachable (offline). m1 and m2 first answered **needs owner device (unknown-device)**: they had not got the new roster yet. A minute later, after the pull, both were ready. A just-linked device can see that for a short while; nothing to fix in Bragi.
+- Training view: Ymir on the dev box 3 runs, starbase 0, no rollouts in the pool.
+- Hub search `bartowski/SmolLM2-135M-Instruct-GGUF` against the real Hub: 1 hit, 9 fit rows in 1.5 s, "fits" on the dev box and starbase (best f16).
+- Pull of the Q8_0 (144.8 MB) to Ymir on the dev box: cancelled at 2.1 MB, pulled again to completion in 3.5 s (`served: false`).
 - Remove: refused without the confirm ("removing a model needs a confirm"), then freed 144,811,360 bytes.
 - Upload of an 88.2 MB GGUF from this device as `b7-upload-test` (license apache-2.0, not saved in the node's `node.toml`): 578 ms; removed afterwards.
-- After the revoke, m1, m2, alien-blue, starbase and vkng1 all answered **needs owner device (revoked)**.
+- After the revoke, m1, m2, the dev box, starbase and vkng1 all answered **needs owner device (revoked)**.
 
 **Not checked live:** the Flutter and GPUI screens themselves (they call these same core functions and were tried against demo nodes); pulls to m1 and m2, whose `ymird` runs with `HF_HUB_OFFLINE=1`; rollouts and node-to-node copies (no rollouts in the pool). The log is at `notes/b7-real-node-20261127.log` in the dev notes (not in this repo).
 
@@ -269,13 +341,13 @@ The last open optional extra of B4 in Ymir's [design doc](https://github.com/Wei
 - **Bridge and Flutter** ([api/on_device.rs](crates/bragi-bridge/src/api/on_device.rs), [on_device_ui.dart](app/lib/src/on_device_ui.dart)): sync `on_device_status`, `set_on_device`, `on_device_models`, `choose_on_device_model`, `on_device_consent`, `download_on_device_model`, `cancel_on_device_download` and `remove_on_device_model` (progress as a fraction and a label, no u64 in Dart). Settings → ON-DEVICE MODEL with the consent dialog, polls while downloading, and tells the controller to refresh the targets. `target_of`/`target_view` know `device`.
 - **bragi mcp**: `endpoint: "device"` sends to the on-device model.
 - **Tests** (no real weights, no real engine): `tests/on_device.rs` (5: off by default and no download without consent; a consented download from the mock Hub, then chats, a bound session, a completion, the text-only refusal, off and remove; cancel and resume; a failed download and stop mid-answer; the pool's fallback with no node), 3 unit tests in `on_device.rs`, the bridge's status view, the desktop's row actions, a terminal-app script, and 4 Flutter widget tests.
-- **Checks** (alien-blue, scratch worktree, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-b4`, under `flock`/`nice`/`ionice`, `-j 6`):
+- **Checks** (the dev box, scratch worktree, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-b4`, under `flock`/`nice`/`ionice`, `-j 6`):
   - `cargo fmt --all --check`: clean (after `cargo fmt` on the regenerated bridge).
   - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-  - `cargo clippy -p bragi-core --features on-device --all-targets -- -D warnings`: clean; llama-cpp-sys-2 0.1.161 built llama.cpp (CPU) on alien-blue.
+  - `cargo clippy -p bragi-core --features on-device --all-targets -- -D warnings`: clean; llama-cpp-sys-2 0.1.161 built llama.cpp (CPU) on the dev box.
   - `cargo test --workspace --no-fail-fast`: 387 passed, 0 failed, 5 ignored in 47 suites (11 new).
   - `flutter analyze`: no issues.
-  - `flutter test --dart-define=BRAGI_DEMO=true` with `BRAGI_BRIDGE_LIB` set to this build: 25 passed (4 new) on the second full run. The first run failed `settings_test.dart` once. Run alone, that test failed 2 of 4 times with the on-device section and 3 of 4 times with it commented out, each time at a different line after a core call. So it is a timing flake of its fixed `settle()` waits under load (load average about 60 on alien-blue), not this change. It is worth making `settle()` wait on a condition.
+  - `flutter test --dart-define=BRAGI_DEMO=true` with `BRAGI_BRIDGE_LIB` set to this build: 25 passed (4 new) on the second full run. The first run failed `settings_test.dart` once. Run alone, that test failed 2 of 4 times with the on-device section and 3 of 4 times with it commented out, each time at a different line after a core call. So it is a timing flake of its fixed `settle()` waits under load (load average about 60 on the dev box), not this change. It is worth making `settle()` wait on a condition.
   - The new core and terminal-app tests passed 4 runs in a row.
 - **Docs**: [roadmap.toml](roadmap.toml) B4 ([ROADMAP.md](ROADMAP.md) and the site regenerated), CHANGELOG. Ymir's [`docs/DESIGN.md`](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md) was not touched: Ymir is owned by another agent. Its B4 lines ("On-device model: not built", and the milestone line) need an update from Ymir's owner.
 - **Left**:
@@ -293,7 +365,7 @@ The two loose ends of the stored clips follow-up.
   - Deleting a message (and its reply) or a conversation removes the copies its clips wrote to `<data dir>/clips`. Only names shaped like a copy (`<64 hex>.<video ext>`) are touched. Undo still works: the message keeps the clip and the copy is written again when played.
   - Clear all history empties the folder.
   - Each start, off the caller's thread, drops copies not played for 30 days, half-written `.part` files older than an hour, then the least recently played until the folder is under 1 GiB. Playing a copy refreshes its time. This also catches copies of messages deleted on another device.
-- **Checks** (alien-blue, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-b4`, under `flock`/`nice`/`ionice`, `-j 6`):
+- **Checks** (the dev box, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-b4`, under `flock`/`nice`/`ionice`, `-j 6`):
   - `cargo fmt --all --check`: clean (after running `cargo fmt` on the regenerated `frb_generated.rs`).
   - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
   - `cargo test --workspace --no-fail-fast`: 376 passed, 0 failed, 5 ignored in 46 suites (3 new).
@@ -311,18 +383,18 @@ The open follow-ups of [docs/design/video.md](docs/design/video.md).
   - `--disable-gpl --disable-nonfree --disable-everything`, then only what Bragi runs: 7 demuxers, 21 decoders, parsers and BSFs; the encoders `mjpeg,pcm_s16le,wrapped_avframe` (`-f null` scene detection needs the last); the muxers `image2pipe,wav,null`; 13 filters; and the protocols `file,pipe`, no network.
   - Reproducible flags: `SOURCE_DATE_EPOCH` and `-ffile-prefix-map`.
   - Output: `bin/ffmpeg`, `bin/ffprobe`, [`LICENSE.md`](https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/COPYING.LGPLv2.1) (the LGPL 2.1 text), `CONFIG.txt` and `SOURCE.txt`. `--print-config` prints the configure line, which is in the notices verbatim.
-  - Built end to end on alien-blue, about 6.3 MiB per binary. Every ffmpeg command Bragi runs worked on mp4/H.264+AAC, webm/VP9+Opus and avi/MPEG-4+MP3: probe, a frame, scene detection, the soundtrack and the player's MJPEG stream. No binary is committed.
+  - Built end to end on the dev box, about 6.3 MiB per binary. Every ffmpeg command Bragi runs worked on mp4/H.264+AAC, webm/VP9+Opus and avi/MPEG-4+MP3: probe, a frame, scene detection, the soundtrack and the player's MJPEG stream. No binary is committed.
 - **Packaging**:
   - `dist-linux.sh` bundles a build into the desktop and terminal tarballs when `BRAGI_FFMPEG_DIR` or `dist/ffmpeg/<host>` has one.
   - The nfpm deb and rpm packages `Recommends` the distro's ffmpeg (`ffmpeg`; `(ffmpeg or ffmpeg-free)`). `bragi-bin` has an `optdepends` entry (`.SRCINFO` regenerated). Nix wraps with `ffmpeg-headless` after `PATH`.
   - `dist-macos.sh` puts it in `Contents/Helpers`, signed ad hoc before the app, and `Ffmpeg::locate` now looks there (`locate_from`, tested).
   - `dist-windows.ps1` and `bragi.wxs` (`-d Ffmpeg=0|1`, component `BragiFfmpeg`) put it beside `bragi.exe`.
   - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) ships in every package.
-  - The PowerShell, WiX and macOS paths were not run, because alien-blue is Linux with no pwsh. Bash scripts pass `bash -n` (there is no shellcheck here), the YAML parses, and the WiX XML parses.
+  - The PowerShell, WiX and macOS paths were not run, because the dev box is Linux with no pwsh. Bash scripts pass `bash -n` (there is no shellcheck here), the YAML parses, and the WiX XML parses.
 - **Desktop fullscreen** ([video.rs](crates/bragi-desktop/src/video.rs), [view.rs](crates/bragi-desktop/src/view.rs)):
   - A **⛶ Fullscreen** button lays the picture and the shared controls over the window, and the window goes fullscreen if it wasn't.
   - Escape (the `Stop` action and the composer's Cancel) or **Exit fullscreen (Esc)** comes back. The window leaves fullscreen only if the player put it there. A fallback or a chat switch leaves fullscreen.
-  - Not tried in a live window, because no GUI was opened on alien-blue.
+  - Not tried in a live window, because no GUI was opened on the dev box.
 - **Opt-in stored clips** ([video.rs](crates/bragi-core/src/video.rs) `StoredClip`, [video_core.rs](crates/bragi-core/src/video_core.rs), [video_play.rs](crates/bragi-core/src/video_play.rs)):
   - `VideoPrefs.store_clip` is off by default and works only with `keep_original`. It is saved per device in `video-prefs.json` (`Core::video_prefs`/`set_video_prefs`). Every shell now attaches with these prefs instead of the defaults.
   - A clip of up to 25 MiB (`MAX_STORED_CLIP_BYTES`) is copied into `Sampled.stored` (ext, BLAKE3, size, base64). It rides in the message record, which weirdnet-sync chunks, and is deleted with it. It is never in the model's content (tested).
@@ -330,7 +402,7 @@ The open follow-ups of [docs/design/video.md](docs/design/video.md).
   - The switch is Settings → Video → **Play clips on all my devices** in the desktop, and `/store-clips [on|off]` in the terminal app. The Flutter card gets the written copy through `clip`/`clip_here`. There is no Flutter switch yet; that needs a bridge API and frb codegen.
 - **weirdnet-model 0.5.3 → 0.5.4**: Bragi already uses it for B7 (Hub search, artifact inspection, demo models), with `default-features = false` and no `llama`. 0.5.4 is additive (Transcribe purpose, Voxtral Mini 3B, `ModelLimits`, `LlamaEngine::limits`), and nothing in Bragi changed. Its `llama` feature is the engine the B4 on-device model would use.
 - **Flutter**: the 6 `curly_braces_in_flow_control_structures` infos in `chat_screen.dart`, `controller.dart` and `settings_ui.dart` were already on main and made `flutter analyze` exit non-zero, so they are fixed (braces only).
-- **Checks** (alien-blue, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-vfollow`, under `flock`/`nice`/`ionice`, `-j 6`):
+- **Checks** (the dev box, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-vfollow`, under `flock`/`nice`/`ionice`, `-j 6`):
   - `cargo fmt --all --check`: clean.
   - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
   - `cargo test --workspace --no-fail-fast`: 373 passed, 0 failed, 5 ignored in 46 suites (8 new).
@@ -369,12 +441,12 @@ The last open slice of [docs/design/extension-parity.md](docs/design/extension-p
     - a link code is shown, cancelled, then shown again, compared and linked.
   - [chats.test.ts](editors/vscode/src/test/suite/chats.test.ts), 8 tests against the mock.
   - That suite closes the side bar after opening the chat. When the side bar is open, the Connections view asks `bragi serve` for its lists and its revive hook starts a server with the next suite's half-set settings. Left open, it broke `Bragi server autostart: a request revives a server that stopped`.
-- **Checks** (alien-blue, scratch worktree, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-ext`, under `flock`/`nice`/`ionice`):
+- **Checks** (the dev box, scratch worktree, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-ext`, under `flock`/`nice`/`ionice`):
   - `cargo fmt --all --check`: clean.
   - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
   - `cargo test --workspace --no-fail-fast`: 365 passed, 0 failed, 5 ignored in 46 suites.
   - Extension `npm run lint`: clean. `npm test` (xvfb-run, `env -i`, throwaway HOME): 75 passing, 1 pending.
-- **Left**: nothing in extension parity. Not tested by hand in a live VS Code window, because no GUI was opened on alien-blue.
+- **Left**: nothing in extension parity. Not tested by hand in a live VS Code window, because no GUI was opened on the dev box.
 
 ## 2026-11-26 21:02 EST: extension parity, MCP servers and agent approvals in VS Code (merged `feature/ext-parity-mcp`, LF-40 on LF-37)
 
@@ -390,7 +462,7 @@ The first of the two open slices of [docs/design/extension-parity.md](docs/desig
 - **Tests**:
   - [tests/mcp.rs](crates/bragi-serve/tests/mcp.rs): the list and its secrets, on/off, always-allow given and taken back, a test that can't connect, bad input refused; an agent task on the demo cloud whose card is approved over HTTP, answered once only, and whose tool runs ("2 notes mention").
   - [mcp.test.ts](editors/vscode/src/test/suite/mcp.test.ts): 6 tests against the mock (listing, scope, edit keeps the token, test; take back always-allow; agent turn with "always allow"; deny; plain chat and the direct target; commands present).
-- **Checks** (alien-blue, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-ext`, under `flock`/`nice`/`ionice`):
+- **Checks** (the dev box, scratch clone, `CARGO_TARGET_DIR=/mnt/ext1/cargo-target/lf43-ext`, under `flock`/`nice`/`ionice`):
   - `cargo fmt --all --check`: clean.
   - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
   - `cargo test --workspace --no-fail-fast`: 363 passed, 0 failed, 5 ignored in 45 suites.
@@ -423,7 +495,7 @@ V3 of [docs/design/video.md](docs/design/video.md), on top of the VS Code slice 
   - One clip at a time: a clip and an audio file never play together, and changing chats stops the clip.
   - Layout: the composer's icon buttons and Continue are compact, so the row still fits a 412 px phone with the extra button.
 
-**Checks** (on alien-blue, scratch worktree, final commit dd9389a):
+**Checks** (on the dev box, scratch worktree, final commit dd9389a):
 - `cargo fmt --all --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
 - `cargo test --workspace --no-fail-fast`: 360 passed, 0 failed, 5 ignored in 44 suites. That includes `a_phone_decodes_the_cores_plan_and_sampling_uses_its_frames` and the bridge's `a_clip_reads_back_for_its_card`. An earlier run caught the scene-mode plan disagreeing, and it was fixed in b0b5d8b.
@@ -451,7 +523,7 @@ Michael approved the next slices of [docs/design/video.md](docs/design/video.md)
 - **bragi serve** ([video.rs](crates/bragi-serve/src/video.rs)): `/v1/code/chat` takes `video {path, max_frames?, max_edge?, mode?, start_ms?, end_ms?}`. The path must be absolute and a file. The clip is sampled off the async runtime (`attach_video_source`, with the budget counting the prompt, other attachments and earlier turns), and the original path is kept for playback. The SSE stream sends a `video` event right after `conversation`, carrying `name, bubble, summary, duration_ms, sound, clip` and the frames (`at_ms, label, mime, data`). `/v1/video/limits` and `/v1/video/limits/set` return reported, yours, effective, ready, the chip and the keys, and `set` also returns `ignored`. Both accept the extension's target. `router_with_clips` lets tests swap ffmpeg for a scripted source.
 - **Extension** ([video.ts](editors/vscode/src/video.ts), [chat.ts](editors/vscode/src/chat.ts), [media/chat.js](editors/vscode/media/chat.js)): there are several ways to attach a video, all for the Bragi target only: **Attach Video to Chat…** (`bragi.attachVideo`, also in the Explorer context menu for clip files), the footer's video button, or dragging a clip from the Explorer onto the chat. The direct target says it needs Bragi. A clip row shows the name and the limits chip, with **Limits…** (`bragi.videoLimits`, `key=value` text) and remove. After sending, the user's message gets a card with a `<video controls>` element, **Open in system player**, and the frames the model saw (a click seeks and plays). Safety: the only `localResourceRoots` added are the folders of clips the chat showed, the CSP allows `media-src` only from the webview source, frames must be image data URLs, and `openClip` opens only clips this chat showed that exist. Fallbacks: a clip that isn't on disk shows the frames and says so. `.mkv`/`.avi` (which VS Code's webview can't play) and a `<video>` error offer the system player.
 
-**Checks** (on alien-blue, in the scratch clone):
+**Checks** (on the dev box, in the scratch clone):
 - `cargo fmt --all --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean at a411899.
 - `cargo test --workspace --no-fail-fast` at a411899: 358 passed, 0 failed and 5 ignored, in 44 suites. That includes the new serve suite `tests/video.rs` (a clip on disk goes with a code chat, sized by the limits and the override, with the event's frames and labels checked) and the unit test `a_clip_must_be_an_absolute_file_and_a_range_must_run_forward`. bragi-serve now has 27 tests.
@@ -472,7 +544,7 @@ The rest of V2 in [docs/design/video.md](docs/design/video.md), on top of slice 
 - Desktop ([video.rs](crates/bragi-desktop/src/video.rs), [view.rs](crates/bragi-desktop/src/view.rs)): `VideoPlayback` uses the audio `Player` as the master clock (a silent clock when the clip has no sound), with the picture following it. Each video attachment gets a card showing the bubble line, the picture, Play/Pause, a seek bar, elapsed / total, Mute (it reopens at the same place), **Open in system player**, and the frames the model saw (a click plays from there). When the clip can't play inline, the card says why. Video and audio share the `Deck`, so only one plays at a time, and changing chats stops it. The duplicate file card is hidden for clips.
 - Terminal app: the attachment line shows the bubble plus `· /frames · /play`. `/frames` lists the times and labels sent; `/play` opens the clip in the system player.
 
-**Checks:** on alien-blue: `cargo fmt --all --check` was clean at d3086c5. `cargo clippy --workspace --all-targets -- -D warnings` was clean at 32bd1f8, and later commits touched only docs and HANDOFF. `cargo test --workspace --no-fail-fast` at d3086c5 gave 356 passed, 0 failed, 5 ignored in 43 suites. That includes 9 new tests, 5 in `video_play` and 4 desktop `VideoPlayback` tests over a scripted decoder: clock-following and seek-restart, decoder failure, too slow after the grace period, and mute keeping its place. `flutter analyze` showed only the 6 existing `curly_braces` infos. `flutter test --dart-define=BRAGI_DEMO=true` was run file by file against the bridge built from this branch: code 3/3, models 3/3, scenario 2/2, theme 1/1 and wake 3/3 passed. settings failed 0/1, at line 228 on one run and line 389 on the next, in the endpoint flows. It is the same test that fails on origin/main (V1 entry), and this branch changes nothing in `app/` or `bragi-bridge`. Slice 1 checks are in the entry below (54d6a27: fmt, clippy, 347/0/5 in 43 suites). No GUI was opened, so the player was tested by unit tests only and never watched on screen.
+**Checks:** on the dev box: `cargo fmt --all --check` was clean at d3086c5. `cargo clippy --workspace --all-targets -- -D warnings` was clean at 32bd1f8, and later commits touched only docs and HANDOFF. `cargo test --workspace --no-fail-fast` at d3086c5 gave 356 passed, 0 failed, 5 ignored in 43 suites. That includes 9 new tests, 5 in `video_play` and 4 desktop `VideoPlayback` tests over a scripted decoder: clock-following and seek-restart, decoder failure, too slow after the grace period, and mute keeping its place. `flutter analyze` showed only the 6 existing `curly_braces` infos. `flutter test --dart-define=BRAGI_DEMO=true` was run file by file against the bridge built from this branch: code 3/3, models 3/3, scenario 2/2, theme 1/1 and wake 3/3 passed. settings failed 0/1, at line 228 on one run and line 389 on the next, in the endpoint flows. It is the same test that fails on origin/main (V1 entry), and this branch changes nothing in `app/` or `bragi-bridge`. Slice 1 checks are in the entry below (54d6a27: fmt, clippy, 347/0/5 in 43 suites). No GUI was opened, so the player was tested by unit tests only and never watched on screen.
 
 **Not done:** the VS Code attach and webview player, the Flutter phone player and decoders (V3), copying the original clip into the attachment store so other devices can play it, fullscreen, a bundled LGPL ffmpeg, wiring transcription once Ymir milestone 2 lands, the Bragi status in Ymir [`docs/DESIGN.md`](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md), and the Weirdnet asks (`McpSource` passing image and audio blocks to the model, image-block annotations, `weirdnet-media`). weirdnet-model 0.5.4 is published and not adopted yet.
 
@@ -487,7 +559,7 @@ Michael approved rolling straight into V2 of [docs/design/video.md](docs/design/
 - **Endpoint limits:** `video_plan(target, model)`: an OpenAI endpoint target uses `endpoint_video_limits` (its `/v1/models` `weirdnet.*` plus the override; no sound, since an endpoint doesn't say it takes audio); a pool target uses the catalog. `attach_video_source` is the shared path.
 - **Override UI:** `ModelLimits::parse/to_text/describe`, `LimitsView` (reported, yours, effective; `chip()`, `ignored()` names the values that would loosen a reported limit). TUI: `/video-limits` (show), `/video-limits image_tokens=258 max_images=32` (fill or tighten), `/video-limits clear`; the composer title shows the chip; attaching runs off the UI thread ("reading frames…"). Desktop: chip under the composer with a Limits editor (same `key=value` text, Save, Reset); attach runs in the background.
 
-**Checks:** on alien-blue at 54529a0: `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace --no-fail-fast` 347 passed, 0 failed, 5 ignored in 43 suites (new: `extract_takes_the_callers_count_and_size_and_refuses_too_much`, `the_override_text_parses_round_trips_and_says_what_is_ignored`, bragi-mcp `probe_frames_and_chat_with_a_clip`, `an_mcp_client_reads_frames_as_images_with_their_times`, which reads frames through `Client::call_tool_content`/`Content::from_json`/`decoded_bytes` over a pipe and shows a 128 KiB line cap failing where 64 MiB delivers). `flutter analyze`: the 6 existing `curly_braces` infos only (no Dart or bridge changes, so no `flutter test`). No GUI opened.
+**Checks:** on the dev box at 54529a0: `cargo fmt --all --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace --no-fail-fast` 347 passed, 0 failed, 5 ignored in 43 suites (new: `extract_takes_the_callers_count_and_size_and_refuses_too_much`, `the_override_text_parses_round_trips_and_says_what_is_ignored`, bragi-mcp `probe_frames_and_chat_with_a_clip`, `an_mcp_client_reads_frames_as_images_with_their_times`, which reads frames through `Client::call_tool_content`/`Content::from_json`/`decoded_bytes` over a pipe and shows a 128 KiB line cap failing where 64 MiB delivers). `flutter analyze`: the 6 existing `curly_braces` infos only (no Dart or bridge changes, so no `flutter test`). No GUI opened.
 
 **Not done:** the Bragi status line in Ymir [`docs/DESIGN.md`](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md) (follow-up), MCP image/audio parts reaching the model through `McpSource` (Weirdnet ask), image-block annotations (Weirdnet ask).
 
@@ -503,7 +575,7 @@ Michael (11-26): "Let's do the video uploads". Phase 1 of [docs/design/video.md]
 - Shells: `/attach clip.mp4` in the TUI and the desktop attach box route video extensions to `attach_video` (runs in place; off-thread with progress is V2).
 - [catalog.rs](crates/bragi-core/src/catalog.rs): `ModelInfo::limits` (strictest across pool entries), `CatalogView::limits_for`. [openai.rs](crates/bragi-core/src/openai.rs): `parse_model_limits`/`model_limits` read `weirdnet.context`, `weirdnet.limits` and `weirdnet.max_request_bytes` (the smaller of the two) from `/v1/models`; a plain OpenAI server reports nothing and gets nothing invented.
 
-**Checks:** on alien-blue: `cargo fmt --all --check`; clippy `--workspace --all-targets -D warnings` (fe4cd53, rechecked after the main merge and 61b289a); `cargo test --workspace --no-fail-fast` 343 passed, 0 failed, 5 ignored in 42 suites (20 video and endpoint-limit tests among them; the `#[ignore]` ffmpeg test not run). `scene_output_is_parsed` caught ffmpeg seconds being truncated to ms (1.001 s read as 1000 ms); times are rounded now (61b289a). `flutter analyze`: only the 6 existing `curly_braces` infos (no Dart changes). `flutter test --dart-define=BRAGI_DEMO=true` with the built bridge, file by file: code 3/3, models 3/3, scenario 2/2, theme 1/1, wake 3/3; settings 0/1 fails at `settings_test.dart:225` (saved endpoint list empty), the same on origin/main e146c5a with the same bridge, so it isn't this branch (models and theme failed once while `cargo test` was relinking the bridge, then passed).
+**Checks:** on the dev box: `cargo fmt --all --check`; clippy `--workspace --all-targets -D warnings` (fe4cd53, rechecked after the main merge and 61b289a); `cargo test --workspace --no-fail-fast` 343 passed, 0 failed, 5 ignored in 42 suites (20 video and endpoint-limit tests among them; the `#[ignore]` ffmpeg test not run). `scene_output_is_parsed` caught ffmpeg seconds being truncated to ms (1.001 s read as 1000 ms); times are rounded now (61b289a). `flutter analyze`: only the 6 existing `curly_braces` infos (no Dart changes). `flutter test --dart-define=BRAGI_DEMO=true` with the built bridge, file by file: code 3/3, models 3/3, scenario 2/2, theme 1/1, wake 3/3; settings 0/1 fails at `settings_test.dart:225` (saved endpoint list empty), the same on origin/main e146c5a with the same bridge, so it isn't this branch (models and theme failed once while `cargo test` was relinking the bridge, then passed).
 
 **Not done:** settings sheet and chip (override UI) in each shell, the TUI and desktop using `endpoint_video_limits` when the target is an endpoint (they use the pool catalog plus override today), `bragi-mcp` `video` input with `video_probe`/`video_frames`, GPUI inline player with system-player fallback (V2), TUI frame list and open-externally, VS Code attach and `<video>`, Flutter phone decoders and player (V3), transcription, bundled LGPL ffmpeg, sampling off the UI thread with progress.
 
