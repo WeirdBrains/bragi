@@ -31,6 +31,7 @@ dependencies:
   video_player: ^2.10.0
   # Scans the desktop's pairing QR code (the desktop link).
   mobile_scanner: ^7.5.0
+  record: ^7.2.0
 
 dev_dependencies:
   flutter_test:

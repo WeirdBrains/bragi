@@ -491,6 +491,23 @@ class _ChatScreenState extends State<ChatScreen> {
                             icon: const Icon(Icons.attach_file),
                           ),
                           IconButton(
+                            key: const Key('record'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 40,
+                            ),
+                            tooltip: c.recording
+                                ? 'Stop recording'
+                                : 'Record from the microphone',
+                            onPressed: c.toggleRecording,
+                            icon: Icon(
+                              c.recording ? Icons.stop_circle : Icons.mic_none,
+                              color: c.recording ? Colors.red : null,
+                            ),
+                          ),
+                          IconButton(
                             key: const Key('attach-video'),
                             visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,

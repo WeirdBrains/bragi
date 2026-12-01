@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Scanning a desktop's pairing QR code. -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Record in the message box (asked the first time it is pressed). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- The relay wake path (opt-in, off by default): a foreground service with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>

@@ -10,8 +10,10 @@ import 'dart:io';
 import 'package:bragi/src/api.dart';
 import 'package:bragi/src/app.dart';
 import 'package:bragi/src/controller.dart';
+import 'package:bragi/src/mic.dart';
 import 'package:bragi/src/rust/api/bragi.dart' as rust;
 import 'package:bragi/src/rust/frb_generated.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,26 @@ Uint8List silentWav(int ms) {
   tag(36, 'data');
   b.setUint32(40, data, Endian.little);
   return b.buffer.asUint8List();
+}
+
+/// A microphone that "records" [ms] of silence, and can be refused.
+class FakeMic implements Mic {
+  FakeMic(this.ms, {this.allowed = true});
+  final int ms;
+  bool allowed;
+  bool on = false;
+
+  @override
+  Future<bool> hasPermission() async => allowed;
+
+  @override
+  Future<void> start() async => on = true;
+
+  @override
+  Future<List<int>?> stop() async {
+    on = false;
+    return silentWav(ms);
+  }
 }
 
 void main() {
@@ -169,5 +191,32 @@ void main() {
       () => c.transcribing == null && prompt().isNotEmpty,
     );
     expect(prompt(), 'This is the demo transcript of a 1.0 second clip.');
+
+    // Record from the microphone (a fake): refused says so; allowed, Stop puts the take in the
+    // message box as a sound, and To text transcribes it.
+    await tester.enterText(find.byKey(const Key('prompt')), '');
+    final mic = FakeMic(3000, allowed: false);
+    c.mic = mic;
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('record')));
+    await until('the refusal', () => c.notice?.contains('microphone') ?? false);
+    expect(c.recording, isFalse);
+    mic.allowed = true;
+    await tester.tap(find.byKey(const Key('record')));
+    await until('recording', () => c.recording);
+    expect(mic.on, isTrue);
+    await tester.pump();
+    expect(find.byIcon(Icons.stop_circle), findsOneWidget);
+    await tester.tap(find.byKey(const Key('record')));
+    await until('the take', () => !c.recording && c.attachments.length == 1);
+    expect(c.attachments.single.name, 'recording-00m03s.wav');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('to-text-0')));
+    await until(
+      'the take transcript',
+      () => c.transcribing == null && c.attachments.isEmpty,
+    );
+    await tester.pump();
+    expect(prompt(), 'This is the demo transcript of a 3.0 second clip.');
   });
 }
