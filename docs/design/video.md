@@ -31,7 +31,7 @@ comes back only if the player put it there; Escape or Exit fullscreen returns to
 preferences are in `video-prefs.json`): a clip up to 25 MiB is copied into its message (`Sampled.stored`: extension, BLAKE3, size,
 base64), syncs with it and goes when it is deleted; a linked device without the original writes the copy, checked against its hash,
 into `<data dir>/clips/<hash>.<ext>` and plays that (desktop, terminal app, and the Flutter card through `clip`/`clip_here`). Not yet:
-sound from phone clips, scene detection on phones and transcription (done since: the Flutter switch for stored clips, pruning
+sound from phone clips and scene detection on phones (done since: **V5, transcripts** (2026-12-01): when the sound doesn't go as audio and the pool or endpoint has a speech-to-text model, the soundtrack (the range, at most 25 MiB of WAV) is transcribed with timestamps into `Sampled.transcript`, the leading line says `sound as a transcript`, and each `[00:03.2] said: …` line goes before the first frame at or after it, or after a whole clip as one block; in the desktop app, the terminal app, the Flutter app on a computer, MCP and `bragi serve`, not on phones, which have no soundtrack; the Flutter switch for stored clips, pruning
 `<data dir>/clips`, and the macOS (Apple Silicon) and Windows ffmpeg built and shipped by CI). **V4, native video** (branch
 `feature/native-video-v4`, 2026-11-27, weirdnet-agent 0.5.10): a clip goes whole as one `video_url` part to a model that reads video,
 when it fits every limit the model reports; otherwise, and whenever the server turns it down, the frames go as before (see "Native

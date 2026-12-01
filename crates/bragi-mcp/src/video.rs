@@ -264,16 +264,22 @@ impl BragiTools {
         let open = self.video_source_fn();
         let core = self.core().clone();
         let (path, name) = (clip.path.clone(), clip.name.clone());
-        let a = tokio::task::spawn_blocking(move || {
+        let hears = self.core().can_transcribe_at(target).await;
+        let (mut a, sound) = tokio::task::spawn_blocking(move || {
             let source = open(&path)?;
             let mut a = core.attach_video_source(&name, source.as_ref(), &model, &plan, &prefs, reserved)?;
             // The clip stays on this device for the player, and goes whole when the model reads
             // video and it fits (Native video V4).
             core.finish_video_attach(&mut a, &plan, &prefs, &path)?;
-            Ok::<_, CoreError>(a)
+            // Its sound as a transcript when it doesn't go as audio (V5).
+            let sound = if hears { bragi_core::clip_sound_for_transcript(&a, source.as_ref(), &prefs).ok().flatten() } else { None };
+            Ok::<_, CoreError>((a, sound))
         })
         .await
         .map_err(blocking_error)??;
+        if let Some((start, wav)) = sound {
+            let _ = self.core().transcribe_clip_sound(target, &mut a, start, wav).await;
+        }
         drop(clip);
         Ok(Some(a))
     }

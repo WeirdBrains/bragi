@@ -52,7 +52,7 @@ pub mod voice;
 mod voice_core;
 pub mod wake;
 mod wake_core;
-pub use video_core::VideoPlan;
+pub use video_core::{VideoPlan, clip_sound_for_transcript};
 pub use wake_core::WakeableDevice;
 pub mod demo_wake;
 
