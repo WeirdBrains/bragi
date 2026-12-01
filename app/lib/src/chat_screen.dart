@@ -490,23 +490,28 @@ class _ChatScreenState extends State<ChatScreen> {
                             onPressed: _attach,
                             icon: const Icon(Icons.attach_file),
                           ),
-                          IconButton(
-                            key: const Key('record'),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 40,
+                          // Hidden while an answer streams or can be continued (a phone's row has no room
+                          // for it beside Stop and Continue), unless a recording is running.
+                          if (c.recording || !(c.streaming || c.canContinue))
+                            IconButton(
+                              key: const Key('record'),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 40,
+                              ),
+                              tooltip: c.recording
+                                  ? 'Stop recording'
+                                  : 'Record from the microphone',
+                              onPressed: c.toggleRecording,
+                              icon: Icon(
+                                c.recording
+                                    ? Icons.stop_circle
+                                    : Icons.mic_none,
+                                color: c.recording ? Colors.red : null,
+                              ),
                             ),
-                            tooltip: c.recording
-                                ? 'Stop recording'
-                                : 'Record from the microphone',
-                            onPressed: c.toggleRecording,
-                            icon: Icon(
-                              c.recording ? Icons.stop_circle : Icons.mic_none,
-                              color: c.recording ? Colors.red : null,
-                            ),
-                          ),
                           IconButton(
                             key: const Key('attach-video'),
                             visualDensity: VisualDensity.compact,
