@@ -1,5 +1,6 @@
 //! A minimal OpenAI-compatible client (LF-11): list models, test a connection and stream a chat
-//! completion from any `…/v1`-style base URL, with an optional bearer key. The key is only ever
+//! completion from any `…/v1`-style base URL, with an optional bearer key; and the audio API
+//! (`/v1/audio/transcriptions`, `/v1/audio/speech`) for voice to text and back. The key is only ever
 //! put in the `Authorization` header; it is never logged and never part of an error message.
 
 use std::time::{Duration, Instant};
@@ -132,7 +133,7 @@ pub async fn list_models(t: &Target) -> Result<Vec<String>> {
 
 /// What `model` reports in a `/v1/models` listing (`json`): `weirdnet.context` and
 /// `weirdnet.limits`, with `weirdnet.max_request_bytes` (a Ymir bridge on weirdnet-openai 0.2.4
-/// says them). Absent fields, other servers and unknown models give unknown limits, never a guess.
+/// and later says them; 0.2.5 adds the video limits). Absent fields, other servers and unknown models give unknown limits, never a guess.
 pub fn parse_model_limits(json: &serde_json::Value, model: &str) -> crate::video::ModelLimits {
     let Some(w) = json
         .get("data")
@@ -151,8 +152,8 @@ pub fn parse_model_limits(json: &serde_json::Value, model: &str) -> crate::video
 }
 
 /// Whether `model` in a `/v1/models` listing (`json`) reads video itself: `weirdnet.video` (beside
-/// `weirdnet.vision` and `weirdnet.audio`, as a Ymir bridge says them) or `weirdnet.inputs.video`
-/// (catalog/1's shape). Anything else, including other servers, is no: clips go as frames.
+/// `weirdnet.vision` and `weirdnet.audio`) or `weirdnet.inputs.video`, both of which a Ymir bridge
+/// on weirdnet-openai 0.2.5 says. Anything else, including other servers, is no: clips go as frames.
 pub fn parse_model_video(json: &serde_json::Value, model: &str) -> bool {
     json.get("data")
         .and_then(|d| d.as_array())
@@ -170,12 +171,7 @@ pub async fn model_limits(t: &Target, model: &str) -> Result<crate::video::Model
 
 /// `GET {base}/models`: [`parse_model_limits`] and [`parse_model_video`] for `model`.
 pub async fn model_media(t: &Target, model: &str) -> Result<(crate::video::ModelLimits, bool)> {
-    let resp = authed(client(Some(LIST_TIMEOUT))?.get(format!("{}/models", t.base_url)), t).send().await.map_err(transport)?;
-    if !resp.status().is_success() {
-        return Err(status_error(resp).await);
-    }
-    let v: serde_json::Value =
-        resp.json().await.map_err(|_| CoreError::new(ErrorKind::BadRequest, "that address answered, but not like an OpenAI-compatible API"))?;
+    let v = listing(t).await?;
     Ok((parse_model_limits(&v, model), parse_model_video(&v, model)))
 }
 
@@ -419,6 +415,132 @@ impl weirdnet_agent::ModelBackend for EndpointBackend {
             Err(e) => Err(ModelError::Failed(e.message)),
         }
     }
+}
+
+/// How long a transcription or speech request to an endpoint may take.
+const AUDIO_TIMEOUT: Duration = Duration::from_secs(300);
+
+async fn listing(t: &Target) -> Result<serde_json::Value> {
+    let resp = authed(client(Some(LIST_TIMEOUT))?.get(format!("{}/models", t.base_url)), t).send().await.map_err(transport)?;
+    if !resp.status().is_success() {
+        return Err(status_error(resp).await);
+    }
+    resp.json().await.map_err(|_| CoreError::new(ErrorKind::BadRequest, "that address answered, but not like an OpenAI-compatible API"))
+}
+
+/// `GET {base}/models`: the transcribers and speakers it lists ([`crate::voice::parse_voice_models`]).
+pub async fn voice_models(t: &Target, source: &str) -> Result<crate::voice::VoiceView> {
+    Ok(crate::voice::parse_voice_models(&listing(t).await?, source))
+}
+
+/// `POST {base}/audio/transcriptions` (multipart, OpenAI's API; a Ymir bridge on weirdnet-openai
+/// 0.2.5 serves it over the pool): `file`, `model`, `language`, `prompt`, and with timestamps
+/// `response_format=verbose_json` and `timestamp_granularities[]=segment`.
+pub async fn transcribe(
+    t: &Target,
+    audio: Vec<u8>,
+    name: &str,
+    format: &str,
+    model: &str,
+    opts: &crate::voice::TranscribeOptions,
+) -> Result<crate::voice::TranscriptView> {
+    use crate::voice::multipart::Part;
+    let file_name = if crate::voice::audio_format(name, &[]) == Some(format) { name.to_string() } else { format!("audio.{format}") };
+    let mut parts = vec![Part::file("file", &file_name, crate::voice::audio_mime(format), audio), Part::text("model", model)];
+    if let Some(l) = opts.language.as_deref().filter(|l| !l.trim().is_empty()) {
+        parts.push(Part::text("language", l));
+    }
+    if let Some(p) = opts.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
+        parts.push(Part::text("prompt", p));
+    }
+    parts.push(Part::text("response_format", if opts.timestamps { "verbose_json" } else { "json" }));
+    if opts.timestamps {
+        parts.push(Part::text("timestamp_granularities[]", "segment"));
+    }
+    let (content_type, body) = crate::voice::multipart::encode(&parts);
+    let req = client(Some(AUDIO_TIMEOUT))?
+        .post(format!("{}/audio/transcriptions", t.base_url))
+        .header(reqwest::header::CONTENT_TYPE, content_type)
+        .body(body);
+    let resp = authed(req, t).send().await.map_err(transport)?;
+    if !resp.status().is_success() {
+        return Err(status_error(resp).await);
+    }
+    let served = header(&resp, "x-weirdnet-model").unwrap_or_else(|| model.to_string());
+    let v: serde_json::Value =
+        resp.json().await.map_err(|_| CoreError::new(ErrorKind::BadRequest, "the endpoint's transcription reply isn't JSON"))?;
+    let mut out = crate::voice::parse_transcript(&v)?;
+    out.model = served;
+    Ok(out)
+}
+
+fn header(resp: &reqwest::Response, name: &str) -> Option<String> {
+    resp.headers().get(name).and_then(|v| v.to_str().ok()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// The format named by a speech reply's `Content-Type` (`audio/wav`, `audio/mpeg`, `audio/pcm;rate=…`).
+fn format_of_type(content_type: &str) -> Option<weirdnet_agent::AudioFormat> {
+    use weirdnet_agent::AudioFormat as F;
+    let mime = content_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    Some(match mime.as_str() {
+        "audio/wav" | "audio/x-wav" | "audio/wave" | "audio/vnd.wave" => F::Wav,
+        "audio/mpeg" | "audio/mp3" => F::Mp3,
+        "audio/flac" | "audio/x-flac" => F::Flac,
+        "audio/ogg" | "audio/opus" => F::Opus,
+        "audio/pcm" | "audio/l16" => F::Pcm16,
+        _ => return None,
+    })
+}
+
+/// `POST {base}/audio/speech` (OpenAI's API; a Ymir bridge serves it over the pool): `model`,
+/// `input`, `voice`, `instructions`, `response_format`, `speed`, and `weirdnet.language`. The
+/// reply's `Content-Type`, `x-audio-sample-rate`, `x-weirdnet-audio-channels` and
+/// `x-weirdnet-ignored` say what came back.
+pub async fn speak(t: &Target, text: &str, model: &str, opts: &crate::voice::SpeakOptions) -> Result<crate::voice::Spoken> {
+    let format = opts.format()?;
+    let mut body = serde_json::json!({ "model": model, "input": text, "response_format": format.as_str() });
+    if let Some(v) = opts.voice.as_deref().filter(|v| !v.trim().is_empty()) {
+        body["voice"] = serde_json::json!(v);
+    }
+    if let Some(i) = opts.instructions.as_deref().filter(|i| !i.trim().is_empty()) {
+        body["instructions"] = serde_json::json!(i);
+    }
+    if let Some(s) = opts.speed {
+        opts.speed_per_mille()?;
+        body["speed"] = serde_json::json!(s);
+    }
+    if let Some(l) = opts.language.as_deref().filter(|l| !l.trim().is_empty()) {
+        body["weirdnet"] = serde_json::json!({ "language": l });
+    }
+    let resp = authed(client(Some(AUDIO_TIMEOUT))?.post(format!("{}/audio/speech", t.base_url)).json(&body), t).send().await.map_err(transport)?;
+    if !resp.status().is_success() {
+        return Err(status_error(resp).await);
+    }
+    let content_type = header(&resp, "content-type").unwrap_or_default();
+    let got = format_of_type(&content_type).unwrap_or(format);
+    let rate = header(&resp, "x-audio-sample-rate")
+        .and_then(|r| r.parse().ok())
+        .or_else(|| content_type.split(';').find_map(|p| p.trim().strip_prefix("rate=").and_then(|r| r.parse().ok())));
+    let channels = header(&resp, "x-weirdnet-audio-channels").and_then(|c| c.parse().ok());
+    let served = header(&resp, "x-weirdnet-model").unwrap_or_else(|| model.to_string());
+    let ignored = header(&resp, "x-weirdnet-ignored")
+        .map(|i| i.split(',').map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect())
+        .unwrap_or_default();
+    let audio = resp.bytes().await.map_err(transport)?.to_vec();
+    if audio.is_empty() {
+        return Err(CoreError::new(ErrorKind::Unavailable, "the endpoint sent no audio"));
+    }
+    Ok(crate::voice::Spoken {
+        audio,
+        format: got.as_str().to_string(),
+        mime: got.mime().to_string(),
+        sample_rate: rate,
+        channels,
+        model: served,
+        node: None,
+        ignored,
+        pieces: 1,
+    })
 }
 
 #[cfg(test)]

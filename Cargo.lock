@@ -775,6 +775,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -1131,6 +1132,7 @@ dependencies = [
  "weirdnet-mcp",
  "weirdnet-model",
  "weirdnet-net",
+ "weirdnet-openai",
  "weirdnet-push",
  "weirdnet-sync",
  "weirdnet-themes",
@@ -2096,7 +2098,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 1.0.109",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -5513,6 +5515,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin 0.9.9",
+ "version_check",
+]
+
+[[package]]
 name = "multiaddr"
 version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7621,6 +7640,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -8896,7 +8916,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -10044,9 +10064,9 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "weirdnet-agent"
-version = "0.5.10"
+version = "0.5.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13c8dbc31882825f067841d4818bf40579b3177733cff9e57788d40e91d86577"
+checksum = "f4570b4a0c4e44f89f8dbee73786a762899fe00870aa24b825f0a87701db3a3f"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -10063,12 +10083,13 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-backends"
-version = "0.4.8"
+version = "0.4.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "110a836bfc668aeb769eb4e0e6507bea5bcbbd44b2def216fdd7bb3f402c1f78"
+checksum = "9316154ec5c4ba319ee5191b454dda77fe154565b20a7c47f8e2e89d1d08be70"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "futures",
  "getrandom 0.3.4",
  "libc",
@@ -10148,10 +10169,11 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-model"
-version = "0.5.4"
+version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42b843a8e21a5f89cd596bc72c9af4c923b1cbe2e7b32424999177e231f9605e"
+checksum = "e8518259d183738046846f68639de249e7e3e6112950bafa189b0ae83143d2f7"
 dependencies = [
+ "async-trait",
  "dirs",
  "fs4",
  "llama-cpp-2",
@@ -10163,6 +10185,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "ureq",
+ "weirdnet-agent",
 ]
 
 [[package]]
@@ -10192,6 +10215,21 @@ dependencies = [
  "uuid",
  "weirdnet-keys",
  "zeroize",
+]
+
+[[package]]
+name = "weirdnet-openai"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5cbe96eede5ca147ce2dcdc2ac0d6fac5d35cff574fd714cedab1ccd644c6ab"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.3.4",
+ "serde_json",
+ "tokio",
+ "weirdnet-agent",
 ]
 
 [[package]]

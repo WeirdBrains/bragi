@@ -61,6 +61,8 @@ llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["andr
 [dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
 weirdnet-mcp = { version = "0.6.2", features = ["agent", "axum"] }
+# The Ymir bridge (`/v1/audio/*` over a pool), so the voice tests check Bragi against its real contract.
+weirdnet-openai = "0.2.5"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "rt-multi-thread", "macros"] }
 

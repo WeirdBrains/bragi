@@ -24,6 +24,8 @@
 //!   [`video`]).
 //! - `POST /v1/video/limits`, `/v1/video/limits/set`: a model's video limits and this device's
 //!   override.
+//! - `GET|POST /v1/voices`, `POST /v1/audio/transcriptions`, `/v1/audio/speech`: voice to text
+//!   and text to voice, OpenAI-compatible (see [`voice`]).
 //! - `POST /v1/cancel`: stops a streaming request.
 //! - `GET|POST /v1/links`, `/v1/endpoints`, `/v1/sessions` …: what Settings manages ([`manage`]).
 //! - `GET|POST /v1/mcp-servers`, `PUT|DELETE /v1/mcp-servers/{id}`, `POST …/{id}/enabled`,
@@ -35,6 +37,7 @@
 pub mod cli;
 pub mod ensure;
 pub mod video;
+pub mod voice;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -219,6 +222,9 @@ pub fn router_with_clips(core: Core, token: String, port: u16, open_clip: video:
         .route("/v1/cancel", post(cancel))
         .route("/v1/video/limits", post(video::limits))
         .route("/v1/video/limits/set", post(video::set_limits))
+        .route("/v1/voices", get(voice::voices).post(voice::voices_for))
+        .route("/v1/audio/transcriptions", post(voice::transcriptions).layer(DefaultBodyLimit::max(voice::MAX_AUDIO_BODY)))
+        .route("/v1/audio/speech", post(voice::speech))
         .merge(manage::routes())
         .merge(mcp::routes())
         .merge(chats::routes())

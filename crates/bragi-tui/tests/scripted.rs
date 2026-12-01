@@ -308,3 +308,53 @@ fn the_on_device_model_from_the_chat_box() {
     assert!(cmd(&mut h, "/on-device sideways").contains("Use /on-device"));
     assert!(cmd(&mut h, "/on-device off").contains("Off."));
 }
+
+#[test]
+fn voice_to_text_and_back_from_the_chat_box() {
+    let project = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(project.path());
+    h.until("Link this terminal", |a| a.view == View::Link);
+    h.key(KeyCode::Char('s'));
+    h.until("Does the other device show this code?", |a| matches!(a.state.pair, PairState::Confirm { .. }));
+    h.key(KeyCode::Char('y'));
+    h.until("online", |a| a.view == View::Chat && a.state.online && !a.state.catalog.speakers.is_empty());
+    let cmd = |h: &mut Harness, line: &str| {
+        h.typed(line);
+        h.key(KeyCode::Enter);
+    };
+
+    cmd(&mut h, "/voices");
+    h.until("", |a| a.notice.as_deref().is_some_and(|n| n.contains("Voice to text: whisper-large-v3-turbo")));
+    assert!(h.app.notice.as_deref().unwrap().contains("Text to voice: kokoro-82m (warm) · voices: af_heart, am_michael"));
+
+    // A sound file into the message box, to edit and send.
+    let memo = project.path().join("memo.wav");
+    std::fs::write(&memo, bragi_core::demo::tone_wav(1000, 440)).unwrap();
+    cmd(&mut h, &format!("/transcribe {}", memo.display()));
+    h.until("", |a| !a.voice_busy && a.input.text().contains("demo transcript"));
+    assert_eq!(h.app.input.text(), "This is the demo transcript of a 1.0 second clip.");
+    assert!(h.app.notice.as_deref().unwrap().contains("in the message box"));
+    h.app.input.take();
+    // The attached sound, taken off the next message.
+    cmd(&mut h, &format!("/attach {}", memo.display()));
+    cmd(&mut h, "/transcribe");
+    h.until("", |a| !a.voice_busy && a.input.text().contains("1.0 second"));
+    assert!(h.app.attachments.is_empty());
+    h.app.input.take();
+
+    // Voice choices, then the last answer read aloud into a WAV.
+    cmd(&mut h, "/voice voice=nobody");
+    assert!(h.app.notice.as_deref().unwrap().contains("voice=nobody"));
+    cmd(&mut h, "/speak hello");
+    h.until("", |a| !a.voice_busy && a.notice.as_deref().is_some_and(|n| n.contains("no voice `nobody`")));
+    cmd(&mut h, "/voice clear");
+    cmd(&mut h, "/speak");
+    assert!(h.app.notice.as_deref().unwrap().contains("Nothing to read aloud yet"));
+    cmd(&mut h, "Tell me something");
+    h.until("", |a| !a.streaming() && a.current.is_some());
+    cmd(&mut h, "/speak");
+    h.until("", |a| !a.voice_busy && a.last_speech.is_some());
+    let saved = h.app.last_speech.clone().unwrap();
+    assert!(h.app.notice.as_deref().unwrap().contains("Saved the speech (kokoro-82m"), "{:?}", h.app.notice);
+    assert!(bragi_core::audio::duration_ms(&std::fs::read(&saved).unwrap()).is_some());
+}

@@ -48,6 +48,8 @@ pub mod think;
 pub mod video;
 mod video_core;
 pub mod video_play;
+pub mod voice;
+mod voice_core;
 pub mod wake;
 mod wake_core;
 pub use video_core::VideoPlan;

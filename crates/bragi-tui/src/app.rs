@@ -23,6 +23,7 @@ use bragi_core::code::CodeRequest;
 mod themes_screen;
 pub use themes_screen::{Ask, Confirm, EditState, ThemeScreen, parse_hex};
 mod mouse;
+mod voice;
 
 pub use mouse::openable;
 
@@ -67,6 +68,12 @@ enum Job {
     Video(Result<Attachment, String>),
     /// A model's video limits were read (the chip, `/video-limits`); with what to say.
     VideoLimits(Result<bragi_core::video::LimitsView, String>, Option<String>),
+    /// A sound was transcribed (`/transcribe`).
+    Transcribed(Result<bragi_core::voice::TranscriptView, String>),
+    /// Text was spoken and saved (`/speak`).
+    Spoken(Result<(PathBuf, bragi_core::voice::Spoken), String>),
+    /// The voice models were listed (`/voices`).
+    Voices(Result<bragi_core::voice::VoiceView, String>),
 }
 
 /// An answer streaming in.
@@ -112,6 +119,10 @@ pub struct App {
     pub video_limits: Option<bragi_core::video::LimitsView>,
     /// A clip is being sampled.
     pub video_busy: bool,
+    /// A transcription or speech request is running (`/transcribe`, `/speak`).
+    pub voice_busy: bool,
+    /// The last speech saved (`/listen` opens it).
+    pub last_speech: Option<PathBuf>,
     pub targets: Vec<TargetOption>,
     pub model: Option<String>,
     pub model_sel: usize,
@@ -230,6 +241,8 @@ impl App {
             target: None,
             video_limits: None,
             video_busy: false,
+            voice_busy: false,
+            last_speech: None,
             targets: Vec::new(),
             model: None,
             model_sel: 0,
@@ -783,6 +796,9 @@ impl App {
                 self.say(line.clone());
                 self.settings.tests.insert(id, line);
             }
+            Job::Transcribed(r) => self.on_transcribed(r),
+            Job::Spoken(r) => self.on_spoken(r),
+            Job::Voices(r) => self.on_voices(r),
             Job::Video(r) => {
                 self.video_busy = false;
                 match r {
@@ -1937,6 +1953,26 @@ impl App {
         if text == "/play" {
             self.input.take();
             return self.play_video();
+        }
+        if text == "/transcribe" || text.starts_with("/transcribe ") {
+            self.input.take();
+            return self.transcribe_command(text.trim_start_matches("/transcribe").trim());
+        }
+        if text == "/speak" || text.starts_with("/speak ") {
+            self.input.take();
+            return self.speak_command(text.trim_start_matches("/speak").trim());
+        }
+        if text == "/listen" {
+            self.input.take();
+            return self.listen();
+        }
+        if text == "/voices" {
+            self.input.take();
+            return self.voices_command();
+        }
+        if text == "/voice" || text.starts_with("/voice ") {
+            self.input.take();
+            return self.voice_command(text.trim_start_matches("/voice").trim());
         }
         if text == "/store-clips" || text.starts_with("/store-clips ") {
             self.input.take();

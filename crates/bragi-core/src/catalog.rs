@@ -89,7 +89,8 @@ pub struct NodeInfo {
     pub warm: u32,
 }
 
-/// The catalog as the shells show it: chat models only, warm ones first.
+/// The catalog as the shells show it: chat models (the picker's rows), warm ones first; and,
+/// apart from them, the voice models (speech to text and text to speech, never chat rows).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CatalogView {
     /// The inference nodes the models come from.
@@ -97,6 +98,63 @@ pub struct CatalogView {
     /// The sum of the nodes' catalog revisions: changes whenever any node's catalog does.
     pub rev: u64,
     pub models: Vec<ModelInfo>,
+    /// Speech-to-text models (catalog/1 purpose `transcribe`, weirdnet-agent 0.5.8), best first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transcribers: Vec<crate::voice::VoiceModel>,
+    /// Text-to-speech models (purpose `speak`, weirdnet-agent 0.5.11) with the speech profile
+    /// every node serving it covers ([`SpeechProfile::tightest`](weirdnet_agent::SpeechProfile::tightest)), best first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speakers: Vec<crate::voice::VoiceModel>,
+}
+
+/// One voice model as it is merged: the model, the profile every copy covers, and its nodes.
+type VoiceMerge = (crate::voice::VoiceModel, Option<weirdnet_agent::SpeechProfile>, Vec<(String, ModelStatus)>);
+
+/// The voice models of one purpose across `feeds`: best status, replicas added up, nodes best
+/// first, and (speakers) the profile every copy covers.
+fn voice_models(feeds: &[(String, Catalog)], purpose: Purpose) -> Vec<crate::voice::VoiceModel> {
+    let mut out: Vec<VoiceMerge> = Vec::new();
+    for (node, c) in feeds {
+        for m in c.models.iter().filter(|m| m.purpose == purpose) {
+            let st = status(m.state);
+            match out.iter_mut().find(|(v, ..)| v.id == m.id) {
+                None => {
+                    let mut v = crate::voice::VoiceModel::new(m.id.clone());
+                    v.status = Some(st);
+                    v.replicas = m.replicas;
+                    out.push((v, m.speech.clone(), vec![(node.clone(), st)]));
+                }
+                Some((v, profile, at)) => {
+                    if v.status.is_none_or(|s| rank(st) < rank(s)) {
+                        v.status = Some(st);
+                    }
+                    v.replicas += m.replicas;
+                    *profile = match (profile.take(), &m.speech) {
+                        (Some(a), Some(b)) => Some(weirdnet_agent::SpeechProfile::tightest(&a, b)),
+                        // A copy that reports nothing: only what every copy surely does is known.
+                        _ => None,
+                    };
+                    at.push((node.clone(), st));
+                }
+            }
+        }
+    }
+    let mut models: Vec<crate::voice::VoiceModel> = out
+        .into_iter()
+        .map(|(mut v, profile, mut at)| {
+            at.sort_by_key(|(_, s)| rank(*s));
+            v.nodes = at.into_iter().map(|(n, _)| n).collect();
+            v.speech = profile.as_ref().map(crate::voice::SpeechInfo::from);
+            v
+        })
+        .collect();
+    models.sort_by(|a, b| {
+        rank(a.status.unwrap_or(ModelStatus::Loadable))
+            .cmp(&rank(b.status.unwrap_or(ModelStatus::Loadable)))
+            .then_with(|| b.replicas.cmp(&a.replicas))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    models
 }
 
 fn status(s: ModelState) -> ModelStatus {
@@ -144,7 +202,8 @@ fn rank(s: ModelStatus) -> u8 {
 }
 
 impl CatalogView {
-    /// Merges the catalogs of several inference nodes (`(node, catalog)`): chat models only. A
+    /// Merges the catalogs of several inference nodes (`(node, catalog)`): chat models, and the
+    /// voice models apart ([`transcribers`](Self::transcribers), [`speakers`](Self::speakers)). A
     /// model's status is its best across nodes, replicas add up, speed and context are the
     /// largest, and `nodes` lists where to ask, best first. Warm models come first in the list.
     pub fn merge(feeds: &[(String, Catalog)]) -> Self {
@@ -211,7 +270,8 @@ impl CatalogView {
             m.versions.sort_by(|a, b| a.id.cmp(&b.id));
         }
         models.sort_by(|a, b| rank(a.status).cmp(&rank(b.status)).then_with(|| a.id.cmp(&b.id)));
-        Self { nodes, rev, models }
+        let (transcribers, speakers) = (voice_models(feeds, Purpose::Transcribe), voice_models(feeds, Purpose::Speak));
+        Self { nodes, rev, models, transcribers, speakers }
     }
 
     /// A model row, or a rollout version folded under one.

@@ -22,6 +22,7 @@ mod collect;
 pub mod prompts;
 pub mod tools;
 pub mod video;
+pub mod voice;
 
 use std::net::SocketAddr;
 use std::sync::Arc;

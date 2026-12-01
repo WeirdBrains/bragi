@@ -9,9 +9,16 @@ All notable changes to Bragi are listed here. The format follows
 ### Added
 
 - Native video (V4): a clip goes whole, as one `video_url` part, to a model that reads video (catalog/1 `inputs.video` from weirdnet-agent 0.5.10, or an endpoint's `/v1/models` `weirdnet.video`) when it fits every limit the model reports: `video_max_seconds`, `video_max_bytes` and the request size (an endpoint's `max_request_bytes`, or the pool's link limit). A missing limit, a trimmed range, a clip not kept on the device or a model without video sends the frames as before, and so does a server that turns the clip down (the frames hint, a 413), once, saying so. The attach chip and the bubble say "whole clip (12.5 MiB)" or "6 frames" in every shell; the limits chip says how long and large a whole clip may be; the per-model override takes `video_seconds`, `video_bytes` and `video_frames_per_minute`. Later turns send the earlier clip's frames, never the clip again.
+- Voice to text and text to voice (Ymir's speech models): `bragi-core` finds the models that transcribe and speak in catalog/1 (`Purpose::Transcribe`/`Speak` and their `SpeechProfile`: voices, languages, formats, speed, input limit, from weirdnet-agent 0.5.11) and in an endpoint's `/v1/models` (`weirdnet.purpose`/`weirdnet.speech`, or by name), and calls the pool (`Pool::transcribe`/`speak`) or the endpoint's OpenAI audio API (`/v1/audio/transcriptions` multipart, `/v1/audio/speech`). A voice, format or speed the model doesn't have is refused before anything is sent; a long text is spoken in pieces at sentence ends and joined; Markdown is read as plain text and code blocks are left out; reasoning is never read. Voice choices (models, voice, speed, language) are kept per device in `voice-prefs.json`.
+  - Desktop: "Read aloud" under each answer plays on the chat's own player (one clip at a time, Pause to stop); "To text" on a sound waiting in the message box, and on an audio card, puts the transcript in the message box to edit and send.
+  - Terminal app: `/transcribe [PATH]` (a file, or the attached sound), `/speak [TEXT]` (the last answer, or TEXT, saved as a WAV), `/listen` (opens it in the system player), `/voices` and `/voice [k=v… | clear]`.
+  - MCP: `bragi_voices_list`, `bragi_transcribe` (a project file, a data: URL, or a session's file) and `bragi_speak` (text or a session's answer, returned as audio content; `save` with `--allow-writes`).
+  - `bragi serve`: `GET|POST /v1/voices`, `POST /v1/audio/transcriptions` (OpenAI's multipart form with `json`, `verbose_json` or `text` replies, or JSON with a path or base64) and `POST /v1/audio/speech` (the audio itself, with `x-bragi-model`, `x-audio-sample-rate` and `x-bragi-duration-ms`).
+  - The demo node serves a fake transcriber and speaker, so every shell can be tried without a GPU.
 
 ### Changed
 
+- weirdnet-agent 0.5.11, weirdnet-backends 0.4.10 and weirdnet-model 0.5.5 (the speech purposes, profiles and the infer/2 transcribe and speak calls); weirdnet-openai 0.2.5 as a test-only dependency, so the tests run Bragi against the real Ymir bridge.
 - weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video` and the video limits). An endpoint's HTTP 413 now says the request is too large.
 
 ## [0.17.0] - 2026-11-27

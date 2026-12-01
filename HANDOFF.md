@@ -2,6 +2,29 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-11-27 17:20 EST: voice to text and text to voice through Ymir (merged `feature/ymir-vtt-ttv`)
+
+Michael (11-27): "Add support for the Ymir vtt and ttv when it comes in". Built on weirdnet-agent 0.5.11, weirdnet-backends 0.4.10 and weirdnet-openai 0.2.5 (Ymir's speech contract). It goes out with the next release.
+
+**What:**
+- [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock): weirdnet-agent 0.5.11, weirdnet-backends 0.4.10, weirdnet-model 0.5.5; weirdnet-openai 0.2.5 as a bragi-core dev-dependency (with multer, its multipart parser), test-only.
+- [crates/bragi-core/src/voice.rs](crates/bragi-core/src/voice.rs): the view of the speech models (`VoiceView`, `VoiceModel`, `SpeechInfo` from `SpeechProfile`), `VoicePrefs` (`k=v` parsing), `TranscribeOptions`/`TranscriptView`, `SpeakOptions`/`Spoken`, `speakable` (answer only, Markdown to plain text, code blocks left out), `split_for_speech` and `join_wavs` for texts over the input limit, the `/v1/models` and transcript parsers, a small multipart encoder/decoder (no new HTTP features), `open_externally`.
+- [voice_core.rs](crates/bragi-core/src/voice_core.rs): `Core::{voice_view, transcribe, transcribe_file, transcribe_attachment, transcribe_chat_file, speak, speak_message, save_speech, voice_prefs, set_voice_prefs}`; pool or endpoint by target, a chat's file or message at its session's target. [catalog.rs](crates/bragi-core/src/catalog.rs) merges `transcribers`/`speakers` across nodes (profile: what every copy covers); [openai.rs](crates/bragi-core/src/openai.rs) the endpoint audio calls; [demo.rs](crates/bragi-core/src/demo.rs) a fake `whisper-large-v3-turbo` and `kokoro-82m` (voices `af_heart`, `am_michael`).
+- Desktop ([view/voice.rs](crates/bragi-desktop/src/view/voice.rs)): Read aloud beside Copy (the deck and player the audio cards use), To text on sound chips and audio cards; the `--scenario` run gained the steps.
+- Terminal app ([app/voice.rs](crates/bragi-tui/src/app/voice.rs)): `/transcribe`, `/speak`, `/listen`, `/voices`, `/voice`, in the help.
+- MCP ([voice.rs](crates/bragi-mcp/src/voice.rs)): `bragi_voices_list`, `bragi_transcribe`, `bragi_speak`; the server instructions mention them.
+- `bragi serve` ([voice.rs](crates/bragi-serve/src/voice.rs)): `/v1/voices`, `/v1/audio/transcriptions`, `/v1/audio/speech`, OpenAI-shaped.
+
+**Checks:** see the commit; `cargo fmt --check`, the four `cargo clippy -D warnings` runs and `cargo test --locked --workspace` (new: `bragi-core/tests/voice.rs` 4 (the pool, no voice models, the real weirdnet-openai bridge over an in-memory pool, a plain OpenAI-like server), 8 voice unit tests, the terminal app's scripted voice test, `bragi-mcp/tests/voice.rs`, `bragi-serve/tests/voice.rs`). `app/` and the bridge are unchanged, so Flutter was not run; `site/` and `roadmap.toml` are unchanged.
+
+**Left:**
+- The Flutter app (and the bridge API it would call) has no voice yet: next is `voice_view`/`transcribe`/`speak` in `bragi-bridge`, codegen, and Read aloud / To text in [chat_screen.dart](app/lib/src/chat_screen.dart) with the Dart mocks.
+- No real model run: everything here ran against the demo's fakes and the weirdnet-openai bridge over a fake pool. Next on a Ymir node with a Whisper and a Kokoro (or other) backend: check the profile Bragi shows, a long answer spoken in pieces, a non-WAV format, and an endpoint on a Ymir bridge.
+- Streaming speech (`stream_format`), voice design and cloning (`weirdnet.design`, `ref_audio`) and recording from the microphone are not exposed.
+- Ymir's [DESIGN.md](https://github.com/WeirdBrains/ymir/blob/main/docs/DESIGN.md) Bragi status is for Ymir's owner to update.
+
+**Next:** voice in the Flutter app, then a live run through Ymir.
+
 ## 2026-11-27 14:55 EST: native video V4, the whole clip to a model that reads video (merged `feature/native-video-v4`)
 
 Michael (11-27): "cut it and let's get Native video in next". Milestone 4 of [docs/design/video.md](docs/design/video.md), on weirdnet-agent 0.5.10 (the `video_url` part, `inputs.video`, the video limits, `VIDEO_FALLBACK`). It goes out with the next release.
