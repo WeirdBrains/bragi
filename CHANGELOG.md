@@ -6,6 +6,10 @@ All notable changes to Bragi are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Your voices (Ymir's stored voices, SV5): a clone-voice screen in Settings, in the desktop app and the Flutter app (phone and computer). Record your voice (or pick a WAV: give its path on the desktop), type what you said, name it and tick "This is my own voice" under the node's consent statement; the voice is stored on your Ymir inference nodes, encrypted, and never on this device. Then list, preview (a short sample spoken with it), rename, disable and enable (consent again) and delete (asked first). A clip that is not a 16-bit PCM WAV, or is longer or larger than the node keeps, is refused before anything is sent. `bragi-core::stored_voices` is a temporary client for Ymir's owner-only `/ymir/voices/1` (preview needs Ymir 0.29.0); the bridge has `stored_voices`, `stored_voice_check_clip`, `stored_voice_add`, `stored_voice_rename`, `stored_voice_edit`, `stored_voice_disable`, `stored_voice_enable`, `stored_voice_delete` and `stored_voice_preview`. The demo nodes serve a stand-in.
+
 ### Fixed
 
 - A speech-to-text model that can't give timed segments no longer fails the request. Qwen3-ASR on vLLM answers 400 "do not support verbose_json"; `Core::transcribe` now asks again once without timestamps and returns the plain text with no segments. The video soundtrack transcript reads it as untimed lines (`Said in the clip: ...`), and `bragi serve`'s `verbose_json` reply carries empty `segments`.

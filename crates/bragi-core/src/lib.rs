@@ -44,6 +44,7 @@ pub mod record;
 pub mod secrets;
 pub mod sessions;
 pub mod shell;
+pub mod stored_voices;
 mod targets;
 pub mod think;
 pub mod video;

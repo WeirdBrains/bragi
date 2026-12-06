@@ -2,6 +2,20 @@
 
 A running record of finished work on Bragi, newest first. Each entry says what changed, the commits, which checks ran and which did not, what is left and what comes next. Owner: [m3talsmith](https://github.com/m3talsmith). See also [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md) and [AGENTS.md](AGENTS.md).
 
+## 2026-12-06 EST: Your voices, the clone-voice screen (Ymir stored voices SV5)
+
+Michael (12-06, "Please") approved SV5: record or upload a clip, its transcript, a name and consent to your own voice only, then list, rename, disable and delete voices and preview one, through Ymir's stored-voice API. Nothing in a `weirdnet-*` crate changed.
+
+**What:**
+- [stored_voices.rs](crates/bragi-core/src/stored_voices.rs): a TEMPORARY client for Ymir's owner-only `/ymir/voices/1` (a mirror of its CBOR `Op`/`Reply`; delete it when Weirdnet carries stored voices), like `ymir_uploads.rs`. `Core::stored_voices`, `add_stored_voice`, `rename_stored_voice`, `edit_stored_voice`, `disable_stored_voice`, `enable_stored_voice`, `delete_stored_voice`, `preview_stored_voice` (Ymir 0.29.0's `Op::Speak`). It asks your linked devices in turn (the one that answered last first) and passes over a device without voices. `check_name`, `probe_wav` (16-bit PCM only; checked against the node's limits before anything is sent). The demo nodes serve a stand-in (`StandIn`).
+- Desktop ([view/stored_voices.rs](crates/bragi-desktop/src/view/stored_voices.rs)): Settings, Your voices opens a card: the list with Preview, Rename, Disable or Enable (consent again) and Delete (asked first); Add your voice records (the stand-in microphone with `BRAGI_AUDIO=null`) or reads a WAV by its path, with the transcript, name and the node's consent statement. Scenario steps 40 to 47 ([view/stored_voices_scenario.rs](crates/bragi-desktop/src/view/stored_voices_scenario.rs)).
+- Flutter: bridge [api/stored_voices.rs](crates/bragi-bridge/src/api/stored_voices.rs) (`flutter_rust_bridge_codegen generate` was re-run) and [stored_voices_ui.dart](app/lib/src/stored_voices_ui.dart) behind Settings, Voices: record (the `Mic`) or pick a WAV, transcript, name, consent box; list with preview, rename, disable/enable, delete-confirm.
+- Docs: CHANGELOG (Unreleased); Ymir's DESIGN.md Bragi milestones and stored-voices.md SV5.
+
+**Checks:** `cargo fmt --all --check`; clippy `-D warnings` on the workspace and `-p bragi-desktop --no-default-features`; `cargo test --locked --workspace`; core unit tests and `tests/stored_voices.rs` (a full flow through `Core` against the demo stand-in, an unlinked core); bridge and desktop unit tests; `flutter analyze`; `flutter test` (4 new widget tests in `test/stored_voices_test.dart`); the desktop scenario under Xvfb (`scripts/desktop-scenario.sh`), screenshots `desktop-40-voices-empty` to `desktop-47-voice-delete`.
+
+**Not done:** a check against a real Ymir node (needs Ymir 0.29.0 for preview; list, add, rename, disable and delete work against 0.28.x); chat speech with a stored voice (waits on Weirdnet `Voice::Stored`, W1); `/v1/voices/stored` in `bragi serve`; MCP tools; the terminal app; a file picker on the desktop (a path box for now).
+
 ## 2026-12-01 17:20 EST: untimed transcript fallback, after the first live speech-to-text run
 
 Michael (12-01) asked for the Ymir speech models to be tried live. A speech-to-text model (Qwen3-ASR-1.7B on vLLM) and a cloning text-to-speech model (VoxCPM2 on llama.cpp) are now in the pool, and a throwaway linked device (revoked afterwards) ran `bragi serve` against them.

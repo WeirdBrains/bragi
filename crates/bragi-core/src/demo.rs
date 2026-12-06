@@ -41,6 +41,8 @@ pub const BIG_MODEL: &str = "llama-3.3-70b";
 pub const TRANSCRIBE_MODEL: &str = "whisper-large-v3-turbo";
 /// The demo's text-to-speech model (purpose `speak`) and its preset voices.
 pub const SPEAK_MODEL: &str = "kokoro-82m";
+/// The model the stored-voices stand-in says spoke a preview (see [`crate::stored_voices::StandIn`]).
+pub const CLONE_MODEL: &str = "voxcpm2";
 pub const DEMO_VOICES: [&str; 2] = ["af_heart", "am_michael"];
 /// The most characters [`SPEAK_MODEL`] takes in one request (so long replies go in pieces).
 pub const DEMO_SPEAK_CHARS: u32 = 400;
@@ -813,8 +815,8 @@ impl DemoNode {
                 });
             }
         });
-        let (spec_memory, spec_keep_free, auth_models, auth_uploads, auth_rollouts, auth_train) =
-            (spec.memory, spec.keep_free, auth.clone(), auth.clone(), auth.clone(), auth.clone());
+        let (spec_memory, spec_keep_free, auth_models, auth_uploads, auth_rollouts, auth_train, auth_voices) =
+            (spec.memory, spec.keep_free, auth.clone(), auth.clone(), auth.clone(), auth.clone(), auth.clone());
         let train_label = spec.label.clone();
         let host: Arc<dyn InferHost> = Arc::new(FakeHost { auth, delay, spec, faults: faults.clone() });
         let server = Server::start(&node, Serving { infer: Some((host, Admission::with_queue(2, 8))), catalog: Some(feed.clone()), announce: true })
@@ -859,6 +861,20 @@ impl DemoNode {
                 tokio::spawn(async move { crate::models::ymir_train::serve_stand_in(channel(stream), &status).await });
             }
         });
+        // Ymir's `/ymir/voices/1`, as a stand-in (see `stored_voices::StandIn`): stored voices kept in memory.
+        let mut voices_in = node.accept_streams(crate::stored_voices::VOICES_PROTOCOL, stream_limits()).map_err(other)?;
+        let voices = tokio::spawn(async move {
+            let state: Arc<std::sync::Mutex<crate::stored_voices::StandIn>> = Arc::default();
+            while let Some(stream) = voices_in.next().await {
+                if let Err(e) = auth_voices.authorize(&Caller::new(stream.peer().to_string())) {
+                    // As Ymir answers: a refusal in words, nothing else.
+                    tokio::spawn(crate::stored_voices::refuse(channel(stream), e.to_string()));
+                    continue;
+                }
+                let state = state.clone();
+                tokio::spawn(async move { crate::stored_voices::serve_stand_in(channel(stream), &state).await });
+            }
+        });
         Ok(Self {
             identity,
             node,
@@ -866,7 +882,7 @@ impl DemoNode {
             faults,
             server: Mutex::new(Some(server)),
             tasks: Mutex::new(Some(tasks)),
-            uploads: Mutex::new(vec![uploads, rollouts, train]),
+            uploads: Mutex::new(vec![uploads, rollouts, train, voices]),
             siblings: Mutex::default(),
             models: Mutex::new(Some(models)),
         })

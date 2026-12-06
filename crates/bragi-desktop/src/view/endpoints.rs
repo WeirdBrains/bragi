@@ -746,13 +746,16 @@ impl BragiView {
             .child(div().text_size(px(16.)).child(title.to_string()))
     }
 
-    fn field(&self, input: &Entity<TextInput>) -> gpui::Div {
+    pub(super) fn field(&self, input: &Entity<TextInput>) -> gpui::Div {
         div().px(px(10.)).py(px(8.)).rounded(px(6.)).bg(rgb(self.theme.background)).text_size(px(13.)).child(input.clone())
     }
 
     /// The overlays: the form, the delete confirms, the folder and target pickers.
     pub(super) fn prefs_overlay(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let t = self.theme;
+        if let Some(o) = self.stored_voices_overlay(cx) {
+            return Some(o);
+        }
         if let Some(o) = self.wake_overlay(cx) {
             return Some(o);
         }

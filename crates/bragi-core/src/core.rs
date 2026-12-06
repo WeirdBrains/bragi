@@ -296,6 +296,8 @@ pub(crate) struct Inner {
     pub(crate) requests: Mutex<HashMap<String, CancelToken>>,
     /// Serialises edits of the pending uploads file.
     pub(crate) uploads_file: Mutex<()>,
+    /// The inference node that last answered for the stored voices, asked first next time.
+    pub(crate) stored_voices_node: Mutex<Option<String>>,
     /// Approval cards waiting for an answer, by request id (agent mode).
     pub(crate) cards: Mutex<HashMap<String, Arc<crate::agent::Cards>>>,
     /// The node search's generation (a newer search or a dismissal ends the older one) and limit.
@@ -450,6 +452,7 @@ impl Core {
                 pairing_server: std::sync::atomic::AtomicBool::new(false),
                 requests: Mutex::new(HashMap::new()),
                 uploads_file: Mutex::new(()),
+                stored_voices_node: Mutex::new(None),
                 cards: Mutex::new(HashMap::new()),
                 search: Mutex::new((0, NODE_SEARCH_LIMIT)),
                 reactions: tokio::sync::broadcast::channel(64).0,

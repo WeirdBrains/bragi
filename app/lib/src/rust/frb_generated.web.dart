@@ -9,6 +9,7 @@
 import 'api/bragi.dart';
 import 'api/code.dart';
 import 'api/on_device.dart';
+import 'api/stored_voices.dart';
 import 'api/video.dart';
 import 'api/voice.dart';
 
@@ -89,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ModelNodeView dco_decode_box_autoadd_model_node_view(dynamic raw);
+
+  @protected
+  NewStoredVoiceForm dco_decode_box_autoadd_new_stored_voice_form(dynamic raw);
 
   @protected
   NodeFitView dco_decode_box_autoadd_node_fit_view(dynamic raw);
@@ -301,6 +305,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<StoredModelView> dco_decode_list_stored_model_view(dynamic raw);
 
   @protected
+  List<StoredVoiceView> dco_decode_list_stored_voice_view(dynamic raw);
+
+  @protected
   List<SummaryView> dco_decode_list_summary_view(dynamic raw);
 
   @protected
@@ -338,6 +345,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ModelsEventView dco_decode_models_event_view(dynamic raw);
+
+  @protected
+  NewStoredVoiceForm dco_decode_new_stored_voice_form(dynamic raw);
 
   @protected
   NodeFitView dco_decode_node_fit_view(dynamic raw);
@@ -468,6 +478,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StoredModelView dco_decode_stored_model_view(dynamic raw);
 
   @protected
+  StoredVoiceView dco_decode_stored_voice_view(dynamic raw);
+
+  @protected
+  StoredVoicesView dco_decode_stored_voices_view(dynamic raw);
+
+  @protected
   SummaryView dco_decode_summary_view(dynamic raw);
 
   @protected
@@ -493,6 +509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranscriptOut dco_decode_transcript_out(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -535,6 +554,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoProbeView dco_decode_video_probe_view(dynamic raw);
+
+  @protected
+  VoiceClipView dco_decode_voice_clip_view(dynamic raw);
 
   @protected
   VoiceSummaryView dco_decode_voice_summary_view(dynamic raw);
@@ -613,6 +635,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ModelNodeView sse_decode_box_autoadd_model_node_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NewStoredVoiceForm sse_decode_box_autoadd_new_stored_voice_form(
     SseDeserializer deserializer,
   );
 
@@ -869,6 +896,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<StoredVoiceView> sse_decode_list_stored_voice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SummaryView> sse_decode_list_summary_view(SseDeserializer deserializer);
 
   @protected
@@ -920,6 +952,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ModelsEventView sse_decode_models_event_view(SseDeserializer deserializer);
+
+  @protected
+  NewStoredVoiceForm sse_decode_new_stored_voice_form(
+    SseDeserializer deserializer,
+  );
 
   @protected
   NodeFitView sse_decode_node_fit_view(SseDeserializer deserializer);
@@ -1070,6 +1107,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StoredModelView sse_decode_stored_model_view(SseDeserializer deserializer);
 
   @protected
+  StoredVoiceView sse_decode_stored_voice_view(SseDeserializer deserializer);
+
+  @protected
+  StoredVoicesView sse_decode_stored_voices_view(SseDeserializer deserializer);
+
+  @protected
   SummaryView sse_decode_summary_view(SseDeserializer deserializer);
 
   @protected
@@ -1097,6 +1140,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranscriptOut sse_decode_transcript_out(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1145,6 +1191,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VideoProbeView sse_decode_video_probe_view(SseDeserializer deserializer);
+
+  @protected
+  VoiceClipView sse_decode_voice_clip_view(SseDeserializer deserializer);
 
   @protected
   VoiceSummaryView sse_decode_voice_summary_view(SseDeserializer deserializer);
@@ -1242,6 +1291,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_model_node_view(
     ModelNodeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_new_stored_voice_form(
+    NewStoredVoiceForm self,
     SseSerializer serializer,
   );
 
@@ -1573,6 +1628,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_stored_voice_view(
+    List<StoredVoiceView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_summary_view(
     List<SummaryView> self,
     SseSerializer serializer,
@@ -1638,6 +1699,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_models_event_view(
     ModelsEventView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_new_stored_voice_form(
+    NewStoredVoiceForm self,
     SseSerializer serializer,
   );
 
@@ -1822,6 +1889,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_stored_voice_view(
+    StoredVoiceView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_stored_voices_view(
+    StoredVoicesView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_summary_view(SummaryView self, SseSerializer serializer);
 
   @protected
@@ -1859,6 +1938,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_transcript_out(TranscriptOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -1925,6 +2007,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     VideoProbeView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_voice_clip_view(VoiceClipView self, SseSerializer serializer);
 
   @protected
   void sse_encode_voice_summary_view(

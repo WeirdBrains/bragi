@@ -8,6 +8,7 @@ import 'controller.dart';
 import 'delete_ui.dart';
 import 'models_ui.dart';
 import 'on_device_ui.dart';
+import 'stored_voices_ui.dart';
 import 'theme.dart';
 import 'wake_ui.dart';
 
@@ -208,6 +209,8 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                _heading('VOICES'),
+                StoredVoicesTile(api: c.api, mic: c.mic),
                 _heading('VIDEO'),
                 StoreClipsTile(api: c.api),
                 _heading('WAKE-UPS'),

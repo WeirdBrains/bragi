@@ -31,6 +31,8 @@ mod models_scenario;
 mod on_device;
 mod react;
 mod settings_scenario;
+mod stored_voices;
+mod stored_voices_scenario;
 mod themes;
 mod training;
 mod upload;
@@ -180,6 +182,11 @@ pub struct BragiView {
     upload_rollout: Entity<TextInput>,
     /// The new rollout version's share, in percent (0 to 100).
     upload_canary: Entity<TextInput>,
+    /// Settings, Your voices (see `stored_voices`): the card, and its name, transcript and path boxes.
+    voices: stored_voices::Voices,
+    voice_name: Entity<TextInput>,
+    voice_text: Entity<TextInput>,
+    voice_path: Entity<TextInput>,
     /// Unfinished uploads (Resume), as `bragi-core` keeps them.
     models_pending: Vec<bragi_core::PendingUpload>,
     /// Endpoints, links, folders and the target picker (see `endpoints`).
@@ -270,6 +277,9 @@ impl BragiView {
         let upload_license = cx.new(|cx| TextInput::new("mit", theme, cx));
         let upload_rollout = cx.new(|cx| TextInput::new("support", theme, cx));
         let upload_canary = cx.new(|cx| TextInput::new("0", theme, cx));
+        let voice_name = cx.new(|cx| TextInput::new("My voice", theme, cx));
+        let voice_text = cx.new(|cx| TextInput::new("What you say in the clip", theme, cx));
+        let voice_path = cx.new(|cx| TextInput::new("Path of a WAV file…", theme, cx));
         let theme_input = cx.new(|cx| TextInput::new("Name or path", theme, cx));
         cx.subscribe_in(&theme_input, window, |this, _, ev: &TextInputEvent, _, cx| match ev {
             TextInputEvent::Submit { .. } => this.theme_ask_submit(cx),
@@ -350,6 +360,10 @@ impl BragiView {
             upload_license,
             upload_rollout,
             upload_canary,
+            voices: stored_voices::Voices::default(),
+            voice_name,
+            voice_text,
+            voice_path,
             models_pending: Vec::new(),
             prefs: endpoints::Prefs::default(),
             fields,
@@ -2798,6 +2812,7 @@ async fn scenario(this: WeakEntity<BragiView>, cx: &mut gpui::AsyncApp) -> Resul
 
     settings_scenario::run(&this, cx, pause).await?;
     models_scenario::run(&this, cx, pause).await?;
+    stored_voices_scenario::run(&this, cx, pause).await?;
 
     // A node address pasted into Link a device: the placeholder fits the field, progress is
     // not red, a node that never answers turns into advice, and a found one says so and clears.

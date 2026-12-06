@@ -265,6 +265,7 @@ impl BragiView {
             .child(self.pools_section(cx))
             .child(self.endpoints_section(cx))
             .child(self.links_section(cx))
+            .child(self.stored_voices_section(cx))
             .child(self.wake_section(cx))
             .child(self.on_device_section(cx))
             .child(self.video_section(cx))

@@ -4,11 +4,14 @@ import 'dart:typed_data';
 
 import 'rust/api/bragi.dart' as rust;
 import 'rust/api/on_device.dart' as rod;
+import 'rust/api/stored_voices.dart' as rsv;
 import 'rust/api/video.dart' as rv;
 import 'rust/api/voice.dart' as rvo;
 
 export 'rust/api/on_device.dart' show OnDeviceModelView, OnDeviceView;
 export 'rust/api/voice.dart' show SpeechOut, TranscriptOut, VoiceSummaryView;
+export 'rust/api/stored_voices.dart'
+    show NewStoredVoiceForm, StoredVoiceView, StoredVoicesView, VoiceClipView;
 
 export 'rust/api/video.dart'
     show
@@ -152,6 +155,23 @@ abstract class BragiApi {
     String file,
   );
   Future<rvo.SpeechOut> speakMessage(String conversation, String message);
+  // Stored voices (Settings, Your voices): kept on the inference nodes, never here.
+  Future<rsv.StoredVoicesView> storedVoices();
+  rsv.VoiceClipView storedVoiceCheckClip(
+    List<int> audio,
+    int maxSeconds,
+    BigInt maxBytes,
+  );
+  Future<rsv.StoredVoiceView> storedVoiceAdd(rsv.NewStoredVoiceForm form);
+  Future<rsv.StoredVoiceView> storedVoiceRename(String voice, String name);
+  Future<rsv.StoredVoiceView> storedVoiceDisable(String voice);
+  Future<rsv.StoredVoiceView> storedVoiceEnable(
+    String voice,
+    bool ownVoice,
+    int statementVersion,
+  );
+  Future<String> storedVoiceDelete(String voice);
+  Future<rvo.SpeechOut> storedVoicePreview(String voice, String? text);
   bool approve(String requestId, int ask, String choice);
   Future<rust.ChatStarted> continueAnswer(String conversation, String? model);
   Stream<rust.ChatEventView> followChat(String requestId);
@@ -434,6 +454,43 @@ class RustBragiApi implements BragiApi {
   @override
   Future<rvo.SpeechOut> speakMessage(String conversation, String message) =>
       rvo.speakMessage(conversation: conversation, message: message);
+  @override
+  Future<rsv.StoredVoicesView> storedVoices() => rsv.storedVoices();
+  @override
+  rsv.VoiceClipView storedVoiceCheckClip(
+    List<int> audio,
+    int maxSeconds,
+    BigInt maxBytes,
+  ) => rsv.storedVoiceCheckClip(
+    audio: audio,
+    maxSeconds: maxSeconds,
+    maxBytes: maxBytes,
+  );
+  @override
+  Future<rsv.StoredVoiceView> storedVoiceAdd(rsv.NewStoredVoiceForm form) =>
+      rsv.storedVoiceAdd(form: form);
+  @override
+  Future<rsv.StoredVoiceView> storedVoiceRename(String voice, String name) =>
+      rsv.storedVoiceRename(voice: voice, name: name);
+  @override
+  Future<rsv.StoredVoiceView> storedVoiceDisable(String voice) =>
+      rsv.storedVoiceDisable(voice: voice);
+  @override
+  Future<rsv.StoredVoiceView> storedVoiceEnable(
+    String voice,
+    bool ownVoice,
+    int statementVersion,
+  ) => rsv.storedVoiceEnable(
+    voice: voice,
+    ownVoice: ownVoice,
+    statementVersion: statementVersion,
+  );
+  @override
+  Future<String> storedVoiceDelete(String voice) =>
+      rsv.storedVoiceDelete(voice: voice);
+  @override
+  Future<rvo.SpeechOut> storedVoicePreview(String voice, String? text) =>
+      rsv.storedVoicePreview(voice: voice, text: text);
   @override
   rv.VideoInfoView? videoAttachment(String conversation, String file) =>
       rv.videoAttachment(conversation: conversation, file: file);

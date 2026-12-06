@@ -99,6 +99,9 @@ impl BragiView {
             self.models_query.clone(),
             self.theme_input.clone(),
             self.hex_input.clone(),
+            self.voice_name.clone(),
+            self.voice_text.clone(),
+            self.voice_path.clone(),
         ];
         boxes.extend([self.fields.name.clone(), self.fields.url.clone(), self.fields.key.clone(), self.fields.model.clone()]);
         for b in boxes {

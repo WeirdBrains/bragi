@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1026951830;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2012853337;
 
 // Section: executor
 
@@ -2303,6 +2303,31 @@ fn wire__crate__api__bragi__network_changed_impl(
         },
     )
 }
+fn wire__crate__api__stored_voices__new_stored_voice_form_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "new_stored_voice_form_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::stored_voices::NewStoredVoiceForm::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__code__notifications_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -3605,6 +3630,318 @@ fn wire__crate__api__bragi__state_impl(
         },
     )
 }
+fn wire__crate__api__stored_voices__stored_voice_add_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_add",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_form = <crate::api::stored_voices::NewStoredVoiceForm>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_add(api_form).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_check_clip_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_check_clip",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_audio = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_max_seconds = <u32>::sse_decode(&mut deserializer);
+            let api_max_bytes = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::stored_voices::stored_voice_check_clip(api_audio, api_max_seconds, api_max_bytes))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_delete_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_delete",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_delete(api_voice).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_disable_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_disable",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_disable(api_voice).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_edit_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_edit",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            let api_description = <Option<String>>::sse_decode(&mut deserializer);
+            let api_ref_text = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_edit(api_voice, api_description, api_ref_text).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_enable_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_enable",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            let api_own_voice = <bool>::sse_decode(&mut deserializer);
+            let api_statement_version = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_enable(api_voice, api_own_voice, api_statement_version).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_preview_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_preview",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            let api_text = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_preview(api_voice, api_text).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_rename_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_rename",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_voice = <String>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voice_rename(api_voice, api_name).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voice_view_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voice_view_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::stored_voices::StoredVoiceView::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voices_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voices",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, String>(
+                    (move || async move {
+                        let output_ok = crate::api::stored_voices::stored_voices().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__stored_voices__stored_voices_view_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stored_voices_view_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::stored_voices::StoredVoicesView::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__bragi__switch_pool_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4483,6 +4820,31 @@ fn wire__crate__api__video__video_stored_clip_max_mib_impl(
                 let output_ok = Ok::<_, ()>(crate::api::video::video_stored_clip_max_mib())?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__stored_voices__voice_clip_view_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "voice_clip_view_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::stored_voices::VoiceClipView::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -5473,6 +5835,18 @@ impl SseDecode for Vec<crate::api::bragi::StoredModelView> {
     }
 }
 
+impl SseDecode for Vec<crate::api::stored_voices::StoredVoiceView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::stored_voices::StoredVoiceView>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::bragi::SummaryView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5694,6 +6068,26 @@ impl SseDecode for crate::api::bragi::ModelsEventView {
             total: var_total,
             served: var_served,
             upload: var_upload,
+        };
+    }
+}
+
+impl SseDecode for crate::api::stored_voices::NewStoredVoiceForm {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_description = <Option<String>>::sse_decode(deserializer);
+        let mut var_refText = <Option<String>>::sse_decode(deserializer);
+        let mut var_audio = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_ownVoice = <bool>::sse_decode(deserializer);
+        let mut var_statementVersion = <u32>::sse_decode(deserializer);
+        return crate::api::stored_voices::NewStoredVoiceForm {
+            name: var_name,
+            description: var_description,
+            ref_text: var_refText,
+            audio: var_audio,
+            own_voice: var_ownVoice,
+            statement_version: var_statementVersion,
         };
     }
 }
@@ -6279,6 +6673,64 @@ impl SseDecode for crate::api::bragi::StoredModelView {
     }
 }
 
+impl SseDecode for crate::api::stored_voices::StoredVoiceView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_description = <String>::sse_decode(deserializer);
+        let mut var_enabled = <bool>::sse_decode(deserializer);
+        let mut var_durationMs = <u64>::sse_decode(deserializer);
+        let mut var_bytes = <u64>::sse_decode(deserializer);
+        let mut var_hasRefText = <bool>::sse_decode(deserializer);
+        let mut var_useCount = <u64>::sse_decode(deserializer);
+        let mut var_lastUsedAt = <Option<i64>>::sse_decode(deserializer);
+        let mut var_line = <String>::sse_decode(deserializer);
+        return crate::api::stored_voices::StoredVoiceView {
+            id: var_id,
+            name: var_name,
+            description: var_description,
+            enabled: var_enabled,
+            duration_ms: var_durationMs,
+            bytes: var_bytes,
+            has_ref_text: var_hasRefText,
+            use_count: var_useCount,
+            last_used_at: var_lastUsedAt,
+            line: var_line,
+        };
+    }
+}
+
+impl SseDecode for crate::api::stored_voices::StoredVoicesView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_node = <String>::sse_decode(deserializer);
+        let mut var_store = <String>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        let mut var_ready = <bool>::sse_decode(deserializer);
+        let mut var_voices = <Vec<crate::api::stored_voices::StoredVoiceView>>::sse_decode(deserializer);
+        let mut var_maxVoices = <u64>::sse_decode(deserializer);
+        let mut var_maxReferenceSeconds = <u32>::sse_decode(deserializer);
+        let mut var_maxReferenceBytes = <u64>::sse_decode(deserializer);
+        let mut var_maxRefTextChars = <u64>::sse_decode(deserializer);
+        let mut var_consentText = <String>::sse_decode(deserializer);
+        let mut var_consentVersion = <u32>::sse_decode(deserializer);
+        return crate::api::stored_voices::StoredVoicesView {
+            node: var_node,
+            store: var_store,
+            reason: var_reason,
+            ready: var_ready,
+            voices: var_voices,
+            max_voices: var_maxVoices,
+            max_reference_seconds: var_maxReferenceSeconds,
+            max_reference_bytes: var_maxReferenceBytes,
+            max_ref_text_chars: var_maxRefTextChars,
+            consent_text: var_consentText,
+            consent_version: var_consentVersion,
+        };
+    }
+}
+
 impl SseDecode for crate::api::bragi::SummaryView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6416,6 +6868,13 @@ impl SseDecode for crate::api::voice::TranscriptOut {
             model: var_model,
             timed: var_timed,
         };
+    }
+}
+
+impl SseDecode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u16::<NativeEndian>().unwrap()
     }
 }
 
@@ -6637,6 +7096,24 @@ impl SseDecode for crate::api::video::VideoProbeView {
     }
 }
 
+impl SseDecode for crate::api::stored_voices::VoiceClipView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ok = <bool>::sse_decode(deserializer);
+        let mut var_durationMs = <u64>::sse_decode(deserializer);
+        let mut var_sampleRate = <u32>::sse_decode(deserializer);
+        let mut var_channels = <u16>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        return crate::api::stored_voices::VoiceClipView {
+            ok: var_ok,
+            duration_ms: var_durationMs,
+            sample_rate: var_sampleRate,
+            channels: var_channels,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for crate::api::voice::VoiceSummaryView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -6756,61 +7233,73 @@ fn pde_ffi_dispatcher_primary_impl(
         83 => wire__crate__api__bragi__move_endpoint_impl(port, ptr, rust_vec_len, data_len),
         84 => wire__crate__api__bragi__move_folder_impl(port, ptr, rust_vec_len, data_len),
         85 => wire__crate__api__bragi__network_changed_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__bragi__pair_accept_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__bragi__pair_accept_confirm_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__bragi__pair_cancel_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__bragi__pair_confirm_impl(port, ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__bragi__pair_offer_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__bragi__pair_view_default_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__bragi__paused_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__bragi__pools_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__bragi__react_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__bragi__remove_link_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__bragi__remove_pool_impl(port, ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__bragi__rename_folder_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__bragi__rename_pool_impl(port, ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__bragi__resumed_impl(port, ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__bragi__save_file_impl(port, ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__bragi__send_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__bragi__send_agent_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__bragi__send_to_impl(port, ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__bragi__send_with_impl(port, ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__bragi__sessions_impl(port, ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__bragi__set_session_folder_impl(port, ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__bragi__set_theme_preference_impl(port, ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__bragi__set_training_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__video__set_video_limits_impl(port, ptr, rust_vec_len, data_len),
-        129 => wire__crate__api__code__shell_event_view_default_impl(port, ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__bragi__shutdown_impl(port, ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__voice__speak_message_impl(port, ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__voice__speak_text_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__bragi__start_impl(port, ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__bragi__start_demo_impl(port, ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__bragi__switch_pool_impl(port, ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__bragi__targets_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__bragi__test_endpoint_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__bragi__test_endpoint_address_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__bragi__theme_apply_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__bragi__theme_delete_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__bragi__theme_duplicate_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__bragi__theme_editable_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__bragi__theme_export_text_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__bragi__theme_import_text_impl(port, ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__bragi__theme_rename_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__bragi__theme_reset_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__bragi__theme_warnings_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__bragi__themes_impl(port, ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__bragi__training_overview_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__voice__transcribe_attachment_impl(port, ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__voice__transcribe_chat_file_impl(port, ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__bragi__undo_delete_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__bragi__upload_command_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__video__video_frame_plan_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__video__video_limits_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__voice__voice_summary_view_default_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__voice__voice_view_impl(port, ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__bragi__wake_device_impl(port, ptr, rust_vec_len, data_len),
-        176 => wire__crate__api__bragi__watch_state_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__stored_voices__new_stored_voice_form_default_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__bragi__pair_accept_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__bragi__pair_accept_confirm_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__bragi__pair_cancel_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__bragi__pair_confirm_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__bragi__pair_offer_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__bragi__pair_view_default_impl(port, ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__bragi__paused_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__bragi__pools_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__bragi__react_impl(port, ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__bragi__remove_link_impl(port, ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__bragi__remove_pool_impl(port, ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__bragi__rename_folder_impl(port, ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__bragi__rename_pool_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__bragi__resumed_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__bragi__save_file_impl(port, ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__bragi__send_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__bragi__send_agent_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__bragi__send_to_impl(port, ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__bragi__send_with_impl(port, ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__bragi__sessions_impl(port, ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__bragi__set_session_folder_impl(port, ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__bragi__set_theme_preference_impl(port, ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__bragi__set_training_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__video__set_video_limits_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__code__shell_event_view_default_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__bragi__shutdown_impl(port, ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__voice__speak_message_impl(port, ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__voice__speak_text_impl(port, ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__bragi__start_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__bragi__start_demo_impl(port, ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__stored_voices__stored_voice_add_impl(port, ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__stored_voices__stored_voice_delete_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__stored_voices__stored_voice_disable_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__stored_voices__stored_voice_edit_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__stored_voices__stored_voice_enable_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__stored_voices__stored_voice_preview_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__stored_voices__stored_voice_rename_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__stored_voices__stored_voice_view_default_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__stored_voices__stored_voices_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__stored_voices__stored_voices_view_default_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__bragi__switch_pool_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__bragi__targets_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__bragi__test_endpoint_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__bragi__test_endpoint_address_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__bragi__theme_apply_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__bragi__theme_delete_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__bragi__theme_duplicate_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__bragi__theme_editable_impl(port, ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__bragi__theme_export_text_impl(port, ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__bragi__theme_import_text_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__bragi__theme_rename_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__bragi__theme_reset_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__bragi__theme_warnings_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__bragi__themes_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__bragi__training_overview_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__voice__transcribe_attachment_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__voice__transcribe_chat_file_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__bragi__undo_delete_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__bragi__upload_command_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__video__video_frame_plan_impl(port, ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__video__video_limits_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__stored_voices__voice_clip_view_default_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__voice__voice_summary_view_default_impl(port, ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__voice__voice_view_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__bragi__wake_device_impl(port, ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__bragi__watch_state_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6846,42 +7335,43 @@ fn pde_ffi_dispatcher_sync_impl(
         70 => wire__crate__api__code__link_set_route_impl(ptr, rust_vec_len, data_len),
         72 => wire__crate__api__bragi__markdown_json_impl(ptr, rust_vec_len, data_len),
         75 => wire__crate__api__bragi__models_inference_nodes_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__code__notifications_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__code__notifications_seen_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__code__notifications_unread_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__code__notify_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__on_device__on_device_consent_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__on_device__on_device_models_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__on_device__on_device_status_impl(ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__bragi__peers_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__code__prompt_history_down_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__code__prompt_history_push_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__code__prompt_history_up_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__bragi__quick_reactions_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__bragi__relay_wake_cost_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__on_device__remove_on_device_model_impl(ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__bragi__set_node_search_limit_ms_impl(ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__on_device__set_on_device_impl(ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__bragi__set_sidebar_collapsed_impl(ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__video__set_video_store_clip_impl(ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__bragi__set_wake_settings_impl(ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__bragi__sidebar_collapsed_impl(ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__bragi__state_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__bragi__theme_palette_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__bragi__theme_preference_impl(ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__bragi__theme_roles_impl(ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__bragi__thinking_headline_impl(ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__bragi__thinking_label_impl(ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__bragi__thinking_pages_impl(ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__bragi__upload_percent_presets_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__video__video_attachment_impl(ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__video__video_file_unavailable_impl(ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__video__video_info_impl(ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__video__video_label_impl(ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__video__video_store_clip_impl(ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__video__video_stored_clip_max_mib_impl(ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__bragi__wake_status_impl(ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__bragi__wakeable_devices_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__code__notifications_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__code__notifications_seen_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__code__notifications_unread_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__code__notify_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__on_device__on_device_consent_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__on_device__on_device_models_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__on_device__on_device_status_impl(ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__bragi__peers_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__code__prompt_history_down_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__code__prompt_history_push_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__code__prompt_history_up_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__bragi__quick_reactions_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__bragi__relay_wake_cost_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__on_device__remove_on_device_model_impl(ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__bragi__set_node_search_limit_ms_impl(ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__on_device__set_on_device_impl(ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__bragi__set_sidebar_collapsed_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__video__set_video_store_clip_impl(ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__bragi__set_wake_settings_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__bragi__sidebar_collapsed_impl(ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__bragi__state_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__stored_voices__stored_voice_check_clip_impl(ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__bragi__theme_palette_impl(ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__bragi__theme_preference_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__bragi__theme_roles_impl(ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__bragi__thinking_headline_impl(ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__bragi__thinking_label_impl(ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__bragi__thinking_pages_impl(ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__bragi__upload_percent_presets_impl(ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__video__video_attachment_impl(ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__video__video_file_unavailable_impl(ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__video__video_info_impl(ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__video__video_label_impl(ptr, rust_vec_len, data_len),
+        181 => wire__crate__api__video__video_store_clip_impl(ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__video__video_stored_clip_max_mib_impl(ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__bragi__wake_status_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__bragi__wakeable_devices_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7378,6 +7868,26 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::bragi::ModelsEventView> for c
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::stored_voices::NewStoredVoiceForm {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+            self.ref_text.into_into_dart().into_dart(),
+            self.audio.into_into_dart().into_dart(),
+            self.own_voice.into_into_dart().into_dart(),
+            self.statement_version.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stored_voices::NewStoredVoiceForm {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::stored_voices::NewStoredVoiceForm> for crate::api::stored_voices::NewStoredVoiceForm {
+    fn into_into_dart(self) -> crate::api::stored_voices::NewStoredVoiceForm {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::bragi::NodeFitView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -7816,6 +8326,55 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::bragi::StoredModelView> for c
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::stored_voices::StoredVoiceView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+            self.enabled.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+            self.has_ref_text.into_into_dart().into_dart(),
+            self.use_count.into_into_dart().into_dart(),
+            self.last_used_at.into_into_dart().into_dart(),
+            self.line.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stored_voices::StoredVoiceView {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::stored_voices::StoredVoiceView> for crate::api::stored_voices::StoredVoiceView {
+    fn into_into_dart(self) -> crate::api::stored_voices::StoredVoiceView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::stored_voices::StoredVoicesView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.node.into_into_dart().into_dart(),
+            self.store.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.ready.into_into_dart().into_dart(),
+            self.voices.into_into_dart().into_dart(),
+            self.max_voices.into_into_dart().into_dart(),
+            self.max_reference_seconds.into_into_dart().into_dart(),
+            self.max_reference_bytes.into_into_dart().into_dart(),
+            self.max_ref_text_chars.into_into_dart().into_dart(),
+            self.consent_text.into_into_dart().into_dart(),
+            self.consent_version.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stored_voices::StoredVoicesView {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::stored_voices::StoredVoicesView> for crate::api::stored_voices::StoredVoicesView {
+    fn into_into_dart(self) -> crate::api::stored_voices::StoredVoicesView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::bragi::SummaryView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.id.into_into_dart().into_dart(), self.title.into_into_dart().into_dart(), self.updated_ms.into_into_dart().into_dart()].into_dart()
@@ -8164,6 +8723,25 @@ impl flutter_rust_bridge::IntoDart for crate::api::video::VideoProbeView {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::video::VideoProbeView {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::video::VideoProbeView> for crate::api::video::VideoProbeView {
     fn into_into_dart(self) -> crate::api::video::VideoProbeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::stored_voices::VoiceClipView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ok.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+            self.sample_rate.into_into_dart().into_dart(),
+            self.channels.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::stored_voices::VoiceClipView {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::stored_voices::VoiceClipView> for crate::api::stored_voices::VoiceClipView {
+    fn into_into_dart(self) -> crate::api::stored_voices::VoiceClipView {
         self
     }
 }
@@ -8888,6 +9466,16 @@ impl SseEncode for Vec<crate::api::bragi::StoredModelView> {
     }
 }
 
+impl SseEncode for Vec<crate::api::stored_voices::StoredVoiceView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::stored_voices::StoredVoiceView>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::bragi::SummaryView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9043,6 +9631,18 @@ impl SseEncode for crate::api::bragi::ModelsEventView {
         <u64>::sse_encode(self.total, serializer);
         <bool>::sse_encode(self.served, serializer);
         <Option<crate::api::bragi::UploadedResultView>>::sse_encode(self.upload, serializer);
+    }
+}
+
+impl SseEncode for crate::api::stored_voices::NewStoredVoiceForm {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.description, serializer);
+        <Option<String>>::sse_encode(self.ref_text, serializer);
+        <Vec<u8>>::sse_encode(self.audio, serializer);
+        <bool>::sse_encode(self.own_voice, serializer);
+        <u32>::sse_encode(self.statement_version, serializer);
     }
 }
 
@@ -9490,6 +10090,39 @@ impl SseEncode for crate::api::bragi::StoredModelView {
     }
 }
 
+impl SseEncode for crate::api::stored_voices::StoredVoiceView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.description, serializer);
+        <bool>::sse_encode(self.enabled, serializer);
+        <u64>::sse_encode(self.duration_ms, serializer);
+        <u64>::sse_encode(self.bytes, serializer);
+        <bool>::sse_encode(self.has_ref_text, serializer);
+        <u64>::sse_encode(self.use_count, serializer);
+        <Option<i64>>::sse_encode(self.last_used_at, serializer);
+        <String>::sse_encode(self.line, serializer);
+    }
+}
+
+impl SseEncode for crate::api::stored_voices::StoredVoicesView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.node, serializer);
+        <String>::sse_encode(self.store, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+        <bool>::sse_encode(self.ready, serializer);
+        <Vec<crate::api::stored_voices::StoredVoiceView>>::sse_encode(self.voices, serializer);
+        <u64>::sse_encode(self.max_voices, serializer);
+        <u32>::sse_encode(self.max_reference_seconds, serializer);
+        <u64>::sse_encode(self.max_reference_bytes, serializer);
+        <u64>::sse_encode(self.max_ref_text_chars, serializer);
+        <String>::sse_encode(self.consent_text, serializer);
+        <u32>::sse_encode(self.consent_version, serializer);
+    }
+}
+
 impl SseEncode for crate::api::bragi::SummaryView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -9585,6 +10218,13 @@ impl SseEncode for crate::api::voice::TranscriptOut {
         <Option<u64>>::sse_encode(self.duration_ms, serializer);
         <String>::sse_encode(self.model, serializer);
         <Vec<String>>::sse_encode(self.timed, serializer);
+    }
+}
+
+impl SseEncode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u16::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -9736,6 +10376,17 @@ impl SseEncode for crate::api::video::VideoProbeView {
         <u32>::sse_encode(self.height, serializer);
         <Option<f32>>::sse_encode(self.fps, serializer);
         <bool>::sse_encode(self.has_audio, serializer);
+    }
+}
+
+impl SseEncode for crate::api::stored_voices::VoiceClipView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.ok, serializer);
+        <u64>::sse_encode(self.duration_ms, serializer);
+        <u32>::sse_encode(self.sample_rate, serializer);
+        <u16>::sse_encode(self.channels, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
     }
 }
 
